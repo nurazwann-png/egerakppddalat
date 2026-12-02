@@ -16,6 +16,7 @@ const BASE = ORIGIN + '/api';
 const pool = new Pool({ connectionString: DB_URL });
 const A = { email: 'tp.satu@egerak.test', nama: 'UJIAN TEMPAHAN SATU', sektor: 'SPr' };
 const B = { email: 'tp.dua@egerak.test', nama: 'UJIAN TEMPAHAN DUA', sektor: 'SPb' };
+const C = { email: 'tp.tiga@egerak.test', nama: 'UJIAN TEKNIKAL TIGA', sektor: 'PTIS' };
 const TEST_IP = '192.0.2.20';
 
 const shift = (ds, n) => { const d = new Date(ds + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
@@ -37,23 +38,27 @@ const as = who => ({
   mine: () => call('GET', `/tempahan/saya?email=${encodeURIComponent(who.email)}`),
 });
 
-let H, van, hilux, bilik;
-let open = false;
-// Ujian tempahan staf hanya berjalan apabila pelayan dimulakan dengan TEMPAHAN_DIBUKA=1
+let H, van, hilux, bilik, bilikA, bilikB;
+let open = false;        // kenderaan dibuka (TEMPAHAN_DIBUKA=1)
+let bilikOpen = false;   // bilik dibuka (lalai)
+let anyOpen = false;
+// Ujian kenderaan hanya berjalan apabila pelayan dimulakan dengan TEMPAHAN_DIBUKA=1
 const openTest = (name, fn) => test(name, async t => {
   if (!open) { t.skip('e-Tempahan ditutup (TEMPAHAN_DIBUKA tidak ditetapkan)'); return; }
   await fn(t);
 });
 async function cleanup() {
-  await pool.query(`DELETE FROM tempahan WHERE email = ANY($1) OR aset_id IN (SELECT id FROM aset WHERE nama LIKE 'UJIAN-TP %')`, [[A.email, B.email]]);
+  await pool.query(`DELETE FROM tempahan WHERE email = ANY($1) OR aset_id IN (SELECT id FROM aset WHERE nama LIKE 'UJIAN-TP %')`, [[A.email, B.email, C.email]]);
   await pool.query(`DELETE FROM aset WHERE nama LIKE 'UJIAN-TP %'`);
-  await pool.query(`DELETE FROM staff WHERE email = ANY($1)`, [[A.email, B.email]]);
+  await pool.query(`DELETE FROM pasukan_teknikal WHERE email = $1`, [C.email]);
+  await pool.query(`DELETE FROM movements WHERE submittedby = ANY($1) OR (submittedby = 'system' AND nama = ANY($2))`, [[A.email, B.email, C.email], [A.nama, B.nama, C.nama]]);
+  await pool.query(`DELETE FROM staff WHERE email = ANY($1)`, [[A.email, B.email, C.email]]);
   await pool.query(`DELETE FROM admin_login_attempts WHERE ip = $1`, [TEST_IP]);
 }
 
 before(async () => {
   await cleanup();
-  for (const s of [A, B]) {
+  for (const s of [A, B, C]) {
     await pool.query(`INSERT INTO staff (email, nama, jawatan, addedat, sektor) VALUES ($1,$2,'Ujian',$3,$4)`,
       [s.email, s.nama, new Date().toISOString(), s.sektor]);
   }
@@ -64,19 +69,100 @@ before(async () => {
     { jenis: 'kenderaan', nama: 'UJIAN-TP Van', kapasiti: 10 },
     { jenis: 'kenderaan', nama: 'UJIAN-TP Hilux', kapasiti: 4 },
     { jenis: 'bilik', nama: 'UJIAN-TP Bilik', kapasiti: 20 },
+    { jenis: 'bilik', nama: 'UJIAN-TP Bilik A', kapasiti: 40 },
+    { jenis: 'bilik', nama: 'UJIAN-TP Bilik B', kapasiti: 40 },
   ]) assert.equal((await call('POST', '/admin/aset', { body: a, headers: H })).status, 201);
   const list = (await call('GET', '/admin/aset', { headers: H })).data;
-  [van, hilux, bilik] = ['UJIAN-TP Van', 'UJIAN-TP Hilux', 'UJIAN-TP Bilik'].map(n => list.find(a => a.nama === n));
-  open = (await call('GET', `/tempahan/status?email=${encodeURIComponent(A.email)}`)).data.dibuka === true;
+  [van, hilux, bilik, bilikA, bilikB] = ['UJIAN-TP Van', 'UJIAN-TP Hilux', 'UJIAN-TP Bilik', 'UJIAN-TP Bilik A', 'UJIAN-TP Bilik B']
+    .map(n => list.find(a => a.nama === n));
+  const st = (await call('GET', `/tempahan/status?email=${encodeURIComponent(A.email)}`)).data;
+  anyOpen = st.dibuka === true;
+  open = (st.jenis_dibuka || []).includes('kenderaan');
+  bilikOpen = (st.jenis_dibuka || []).includes('bilik');
+  assert.equal((await call('POST', '/admin/pasukan-teknikal', { body: { email: C.email }, headers: H })).status, 201);
 });
 
-test('when closed, staff see "coming soon" and cannot book; admin can still set up assets', async t => {
-  if (open) { t.skip('e-Tempahan dibuka'); return; }
+const bilikTest = (name, fn) => test(name, async t => {
+  if (!bilikOpen) { t.skip('Tempahan bilik ditutup'); return; }
+  await fn(t);
+});
+const ROOM = { mod_program: 'bersemuka', penumpang: 10, perlu_teknikal: false, peralatan: [] };
+
+test('vehicles stay closed to staff ("coming soon"); admin can still set up all assets', async t => {
+  if (open) { t.skip('kenderaan dibuka'); return; }
   const r = await as(A).book({ aset_id: van.id, mula: `${D1}T08:00`, tamat: `${D1}T09:00`, tujuan: 'X' });
-  assert.equal(r.status, 403);
-  assert.equal(r.data.ditutup, true);
-  assert.equal((await call('GET', `/aset?email=${encodeURIComponent(A.email)}`)).status, 403);
+  assert.ok([400, 403].includes(r.status));
+  const visible = await call('GET', `/aset?email=${encodeURIComponent(A.email)}`);
+  if (visible.status === 200) assert.ok(!visible.data.some(a => a.jenis === 'kenderaan' || a.jenis === 'bot'), 'staff must not see vehicles');
   assert.equal((await call('GET', '/admin/aset', { headers: H })).status, 200);
+});
+
+// --- Tempahan bilik & Pasukan Teknikal ---
+bilikTest('a room booking needs programme mode, participants and the technical-help answer', async () => {
+  const base = { aset_id: bilikA.id, mula: `${D1}T09:00`, tamat: `${D1}T11:00`, tujuan: 'Mesyuarat Ujian' };
+  assert.equal((await as(A).book({ ...base, penumpang: 10, perlu_teknikal: false })).status, 400, 'mod required');
+  assert.equal((await as(A).book({ ...base, mod_program: 'hybrid', perlu_teknikal: false })).status, 400, 'peserta required');
+  assert.equal((await as(A).book({ ...base, ...ROOM, perlu_teknikal: true, bantuan_teknikal: '', pegawai_teknikal: C.email })).status, 400, 'bantuan required');
+  assert.equal((await as(A).book({ ...base, ...ROOM, perlu_teknikal: true, bantuan_teknikal: 'Zoom', pegawai_teknikal: B.email })).status, 400, 'officer must be in the team');
+  assert.equal((await as(A).book({ ...base, ...ROOM, peralatan: ['Kapal Terbang'] })).status, 400, 'unknown equipment');
+  assert.equal((await as(A).book({ ...base, ...ROOM, perlu_teknikal: true, bantuan_teknikal: 'Zoom', pegawai_teknikal: C.email, ruj_memo: '<script>' })).status, 400, 'bad reference characters');
+});
+
+bilikTest('one technical officer can only serve one programme at a time', async () => {
+  const a = await as(A).book({ aset_id: bilikA.id, mula: `${D1}T09:00`, tamat: `${D1}T11:00`, tujuan: 'Mesyuarat A', ...ROOM,
+    mod_program: 'hybrid', peralatan: ['Projektor / Skrin Besar', 'Kamera / Webcam (untuk Hybrid)'], peralatan_lain: 'Pointer',
+    perlu_teknikal: true, bantuan_teknikal: 'Siaran Zoom', pegawai_teknikal: C.email, ruj_memo: 'PPD.DLT.100-1/2/3 (12)' });
+  assert.equal(a.status, 201);
+  assert.equal((await pool.query('SELECT ruj_memo FROM tempahan WHERE id = $1', [a.data.id])).rows[0].ruj_memo, 'PPD.DLT.100-1/2/3 (12)');
+  // Memo e-mel (format KPM) dihantar kepada pegawai teknikal — alamat .test hanya dilog, tetapi ditanda dihantar
+  let memo = null;
+  for (let i = 0; i < 20 && !memo; i++) {
+    memo = (await pool.query('SELECT memo_dihantar_at FROM tempahan WHERE id = $1', [a.data.id])).rows[0].memo_dihantar_at;
+    if (!memo) await new Promise(r => setTimeout(r, 100));
+  }
+  assert.ok(memo, 'memo should be marked as sent to the technical officer');
+  // Pemakluman tugasan hanya kelihatan kepada pegawai teknikal yang ditugaskan
+  const mineC = (await call('GET', `/tempahan/tugasan-saya?email=${encodeURIComponent(C.email)}`)).data;
+  assert.ok(mineC.some(t => t.id === a.data.id && t.tujuan === 'Mesyuarat A'), 'officer sees the assignment');
+  assert.ok(!('pegawai_teknikal' in mineC[0]), 'no e-mail leaked');
+  for (const other of [A, B]) {
+    const l = (await call('GET', `/tempahan/tugasan-saya?email=${encodeURIComponent(other.email)}`)).data;
+    assert.ok(!l.some(t => t.id === a.data.id), 'others must not see it');
+  }
+  const clash = await as(B).book({ aset_id: bilikB.id, mula: `${D1}T10:00`, tamat: `${D1}T12:00`, tujuan: 'Bengkel B', ...ROOM,
+    perlu_teknikal: true, bantuan_teknikal: 'PA', pegawai_teknikal: C.email });
+  assert.equal(clash.status, 409);
+  assert.equal(clash.data.bilik_tersedia, true, 'the room itself is free');
+  assert.equal(clash.data.teknikal_bertindih[0].tujuan, 'Mesyuarat A');
+  const avail = (await call('GET', `/tempahan/teknikal?email=${encodeURIComponent(B.email)}&mula=${D1}T10:00&tamat=${D1}T12:00`)).data;
+  assert.equal(avail.find(p => p.email === C.email).tersedia, false);
+  const after = (await call('GET', `/tempahan/teknikal?email=${encodeURIComponent(B.email)}&mula=${D1}T11:00&tamat=${D1}T12:00`)).data;
+  assert.equal(after.find(p => p.email === C.email).tersedia, true, 'free right after the first programme');
+  const noTech = await as(B).book({ aset_id: bilikB.id, mula: `${D1}T10:00`, tamat: `${D1}T12:00`, tujuan: 'Bengkel B', ...ROOM });
+  assert.equal(noTech.status, 201);
+});
+
+bilikTest('room list shows programme details and officer name, never e-mails', async () => {
+  const rows = (await as(B).week()).data.filter(t => t.aset_id === bilikA.id);
+  assert.equal(rows.length, 1);
+  const r = rows[0];
+  assert.equal(r.pegawai_teknikal_nama, C.nama);
+  assert.deepEqual(r.peralatan, ['Projektor / Skrin Besar', 'Kamera / Webcam (untuk Hybrid)']);
+  assert.equal(r.mod_program, 'hybrid');
+  assert.ok(!('email' in r) && !('pegawai_teknikal' in r));
+});
+
+bilikTest('coordinator (admin) changes the officer only when free, and can cancel', async () => {
+  const list = (await call('GET', `/admin/tempahan?from=${D1}&to=${D1}`, { headers: H })).data;
+  const bRow = list.find(t => t.aset_id === bilikB.id && t.status === 'aktif');
+  const busy = await call('PATCH', `/admin/tempahan/${bRow.id}/teknikal`, { headers: H, body: { pegawai_teknikal: C.email } });
+  assert.equal(busy.status, 409);
+  const aRow = list.find(t => t.aset_id === bilikA.id && t.status === 'aktif');
+  assert.equal((await call('PATCH', `/admin/tempahan/${aRow.id}/teknikal`, { headers: H, body: { pegawai_teknikal: '' } })).status, 200);
+  assert.equal((await call('PATCH', `/admin/tempahan/${bRow.id}/teknikal`, { headers: H, body: { pegawai_teknikal: C.email } })).status, 200, 'now free');
+  assert.equal((await call('POST', `/admin/tempahan/${aRow.id}/batal`, { headers: H, body: {} })).status, 200);
+  const { rows } = await pool.query('SELECT status FROM tempahan WHERE id = $1', [aRow.id]);
+  assert.equal(rows[0].status, 'dibatalkan', 'cancelled, not deleted');
 });
 
 after(async () => {
@@ -148,11 +234,11 @@ openTest('only the owner can change or cancel; changes re-check clashes', async 
 });
 
 openTest('asset under maintenance cannot be booked; owners are counted for notice', async () => {
-  assert.equal((await as(A).book({ aset_id: bilik.id, mula: `${D2}T14:00`, tamat: `${D2}T16:00`, tujuan: 'Mesyuarat' })).status, 201);
+  assert.equal((await as(A).book({ aset_id: bilik.id, mula: `${D2}T14:00`, tamat: `${D2}T16:00`, tujuan: 'Mesyuarat', ...ROOM })).status, 201);
   const r = await call('PATCH', `/admin/aset/${bilik.id}/status`, { body: { status: 'penyelenggaraan' }, headers: H });
   assert.equal(r.status, 200);
   assert.equal(r.data.terjejas, 1);
-  assert.equal((await as(B).book({ aset_id: bilik.id, mula: `${D2}T08:00`, tamat: `${D2}T09:00`, tujuan: 'X' })).status, 400);
+  assert.equal((await as(B).book({ aset_id: bilik.id, mula: `${D2}T08:00`, tamat: `${D2}T09:00`, tujuan: 'X', ...ROOM })).status, 400);
   const mine = (await as(A).mine()).data.find(t => t.aset_id === bilik.id);
   assert.equal(mine.aset_status, 'penyelenggaraan', 'booking stays, with a warning');
 
@@ -164,7 +250,7 @@ openTest('asset under maintenance cannot be booked; owners are counted for notic
 test('booking endpoints need a staff account', async () => {
   assert.equal((await call('GET', '/aset')).status, 401);
   assert.equal((await call('POST', '/tempahan', { body: { email: 'orang.luar@contoh.com', aset_id: van.id } })).status, 401);
-  assert.equal((await call('POST', '/tempahan/parse', { body: { email: A.email, message: '' } })).status, open ? 400 : 403);
+  assert.equal((await call('POST', '/tempahan/parse', { body: { email: A.email, message: '' } })).status, anyOpen ? 400 : 403);
 });
 
 test('server only serves the app\'s own files', async () => {
@@ -174,4 +260,36 @@ test('server only serves the app\'s own files', async () => {
   for (const p of ['/', '/index.html', '/tempahan.js', '/sw.js', '/manifest.json', '/icons/icon-192.png']) {
     assert.equal((await fetch(ORIGIN + p)).status, 200, p);
   }
+});
+
+bilikTest('technical team is limited to SP and PTIS; admin can set several sector heads', async () => {
+  const notAllowed = await call('POST', '/admin/pasukan-teknikal', { headers: H, body: { email: A.email } }); // A = SPr
+  assert.equal(notAllowed.status, 400);
+  assert.match(notAllowed.data.error, /SP\) dan PTIS/);
+  assert.equal((await call('POST', '/admin/ketua-sektor', { headers: H, body: { sektor: 'SPr', email: B.email } })).status, 400, 'only SP and PTIS');
+  assert.equal((await call('POST', '/admin/ketua-sektor', { headers: H, body: { sektor: 'PTIS', email: A.email } })).status, 201);
+  assert.equal((await call('POST', '/admin/ketua-sektor', { headers: H, body: { sektor: 'PTIS', email: B.email } })).status, 201);
+  const heads = (await call('GET', '/admin/ketua-sektor', { headers: H })).data.find(k => k.sektor === 'PTIS').ketua.map(k => k.nama);
+  assert.ok(heads.includes(A.nama) && heads.includes(B.nama), 'two heads for PTIS');
+  // pegawai C (PTIS) ditugaskan: memo dicatat dengan salinan kepada kedua-dua ketua PTIS
+  const r = await as(A).book({ aset_id: bilikB.id, mula: `${D2}T09:00`, tamat: `${D2}T10:00`, tujuan: 'Taklimat Ketua', ...ROOM,
+    perlu_teknikal: true, bantuan_teknikal: 'PA', pegawai_teknikal: C.email });
+  assert.equal(r.status, 201);
+  for (const em of [A.email, B.email]) {
+    assert.equal((await call('DELETE', `/admin/ketua-sektor/PTIS/${encodeURIComponent(em)}`, { headers: H })).status, 200);
+  }
+  const after = (await call('GET', '/admin/ketua-sektor', { headers: H })).data.find(k => k.sektor === 'PTIS').ketua;
+  assert.ok(!after.some(k => [A.email, B.email].includes(k.email)), 'removed');
+});
+
+test('memo copies every sector head of the technical officer (Salinan Kepada)', () => {
+  const { buildMemo } = require('../server/memo');
+  const m = buildMemo('lantik', {
+    t: { id: 'abc12345', tujuan: 'Mesyuarat X', mula: '2026-12-08T09:00', tamat: '2026-12-08T12:00', peralatan: [] },
+    aset: { nama: 'Bilik Mutiara' }, pegawai: { nama: 'PEGAWAI PTIS', sektor: 'PTIS' },
+    pemohon: { nama: 'PEMOHON', sektor: 'SPb', email: 'p@x.test' },
+    ketua: [{ nama: 'KETUA PTIS', sektor: 'PTIS' }, { nama: 'KETUA DUA', sektor: 'PTIS' }],
+  });
+  assert.ok(m.html.includes('Ketua Pasukan Teknikal ICT Sekolah (KETUA PTIS)<br>Ketua Pasukan Teknikal ICT Sekolah (KETUA DUA)'));
+  assert.ok(m.text.includes('Salinan Kepada : Ketua Pasukan Teknikal ICT Sekolah (KETUA PTIS); Ketua Pasukan Teknikal ICT Sekolah (KETUA DUA); PEMOHON'));
 });
