@@ -330,3 +330,83 @@ bilikTest('cancelling needs a reason, which is stored and shown to the applicant
   assert.equal(mine.sebab_batal, 'Program tidak jadi dijalankan');
   assert.equal(mine.dibatalkan_oleh, 'pemohon');
 });
+
+bilikTest('officers with an e-Gerak movement at that time are not offered and cannot be chosen', async () => {
+  const D3 = shift(today, 5), D4 = shift(today, 6);
+  const addMv = (id, tarikh, tujuan, masa) => pool.query(
+    `INSERT INTO movements (id,nama,tarikh,destinasi,tujuan,nota,masa,submittedby,sektor,created_at)
+     VALUES ($1,$2,$3,'SK Dalat',$4,'',$5,$6,'PTIS',$7) ON CONFLICT (id) DO NOTHING`,
+    [id, C.nama, tarikh, tujuan, masa, C.email, new Date().toISOString()]);
+  await addMv('test-gerak-1', D3, 'Mesyuarat / Perbincangan', '10:00 - 11:00');  // bertindih 09:00–12:00
+  await addMv('test-gerak-2', D4, 'Cuti Rehat / Cuti Sakit', '');                 // tiada masa = sepanjang hari
+  const list = async (d, s, e) => (await call('GET', `/tempahan/teknikal?email=${encodeURIComponent(A.email)}&mula=${d}T${s}&tamat=${d}T${e}`)).data.map(p => p.email);
+  assert.ok(!(await list(D3, '09:00', '12:00')).includes(C.email), 'hidden when the movement overlaps');
+  assert.ok((await list(D3, '13:00', '15:00')).includes(C.email), 'offered when the movement does not overlap');
+  assert.ok(!(await list(D4, '14:00', '15:00')).includes(C.email), 'whole-day movement hides the officer');
+  const r = await as(A).book({ aset_id: bilikA.id, mula: `${D3}T09:00`, tamat: `${D3}T12:00`, tujuan: 'Program Gerak', ...ROOM,
+    perlu_teknikal: true, bantuan_teknikal: 'PA', pegawai_teknikal: C.email });
+  assert.equal(r.status, 400);
+  assert.match(r.data.error, /pergerakan dalam e-Gerak/);
+  // "Berada di Pejabat" tidak menyekat
+  await pool.query(`UPDATE movements SET tujuan = 'Berada di Pejabat' WHERE id = 'test-gerak-1'`);
+  assert.ok((await list(D3, '09:00', '12:00')).includes(C.email), 'at the office does not block');
+  await pool.query(`DELETE FROM movements WHERE id IN ('test-gerak-1','test-gerak-2')`);
+});
+
+bilikTest('an officer who records a clashing movement is warned and can hand the duty to a free colleague', async () => {
+  const D5 = shift(today, 7);
+  const Dg = { email: 'tp.empat@egerak.test', nama: 'UJIAN TEKNIKAL EMPAT', sektor: 'SP' };
+  await pool.query(`INSERT INTO staff (email, nama, jawatan, addedat, sektor) VALUES ($1,$2,'Ujian',$3,$4) ON CONFLICT (email) DO NOTHING`,
+    [Dg.email, Dg.nama, new Date().toISOString(), Dg.sektor]);
+  assert.equal((await call('POST', '/admin/pasukan-teknikal', { headers: H, body: { email: Dg.email } })).status, 201);
+  try {
+    const bk = await as(A).book({ aset_id: bilikA.id, mula: `${D5}T09:00`, tamat: `${D5}T11:00`, tujuan: 'Program Ganti', ...ROOM,
+      perlu_teknikal: true, bantuan_teknikal: 'PA', pegawai_teknikal: C.email });
+    assert.equal(bk.status, 201);
+    const semak = (q) => call('GET', `/tempahan/konflik-pergerakan?email=${encodeURIComponent(C.email)}&${q}`);
+    assert.ok((await semak(`dari=${D5}&hingga=${D5}&masa=10:00%20-%2010:30&tujuan=Mesyuarat`)).data.some(b => b.id === bk.data.id), 'warned before saving');
+    assert.equal((await semak(`dari=${D5}&hingga=${D5}&masa=&tujuan=Berada%20di%20Pejabat`)).data.length, 0, 'at the office is fine');
+    assert.equal((await semak(`dari=${D5}&hingga=${D5}&masa=14:00%20-%2015:00&tujuan=Mesyuarat`)).data.length, 0, 'no overlap, no warning');
+    // pegawai tetap merekod pergerakan
+    const mv = await call('POST', '/movements', { body: { id: 'test-ganti-mv', nama: C.nama, tarikh: D5, destinasi: 'JPN', tujuan: 'Mesyuarat / Perbincangan',
+      nota: 'Mesyuarat JPN', masa: '10:00 - 10:30', submittedBy: C.email, sektor: C.sektor } });
+    assert.equal(mv.status, 201);
+    const tugas = (await call('GET', `/tempahan/tugasan-saya?email=${encodeURIComponent(C.email)}`)).data.find(t => t.id === bk.data.id);
+    assert.equal(tugas.konflik_pegawai, true, 'flagged for the officer');
+    const milik = (await as(A).mine()).data.find(t => t.id === bk.data.id);
+    assert.equal(milik.konflik_pegawai, true, 'flagged for the applicant');
+    // hanya pegawai yang ditugaskan boleh mencari pengganti; pengganti mesti lapang
+    assert.equal((await call('POST', `/tempahan/${bk.data.id}/ganti?email=${encodeURIComponent(B.email)}`, { body: { pengganti: Dg.email } })).status, 404);
+    const g = await call('POST', `/tempahan/${bk.data.id}/ganti?email=${encodeURIComponent(C.email)}`, { body: { pengganti: Dg.email } });
+    assert.equal(g.status, 200);
+    assert.equal(g.data.pengganti, Dg.nama);
+    const { rows } = await pool.query('SELECT pegawai_teknikal FROM tempahan WHERE id = $1', [bk.data.id]);
+    assert.equal(rows[0].pegawai_teknikal, Dg.email, 'replacement assigned directly');
+    const baru = (await call('GET', `/tempahan/tugasan-saya?email=${encodeURIComponent(Dg.email)}`)).data.find(t => t.id === bk.data.id);
+    assert.equal(baru.konflik_pegawai, false);
+  } finally {
+    await pool.query(`DELETE FROM movements WHERE id = 'test-ganti-mv' OR submittedby = $1 OR (submittedby = 'system' AND nama = $2)`, [Dg.email, Dg.nama]);
+    await pool.query(`DELETE FROM tempahan WHERE pegawai_teknikal = $1`, [Dg.email]);
+    await pool.query(`DELETE FROM pasukan_teknikal WHERE email = $1`, [Dg.email]);
+    await pool.query(`DELETE FROM staff WHERE email = $1`, [Dg.email]);
+  }
+});
+
+bilikTest('room usage is announced to everyone for the next 3 days, without internal details', async () => {
+  const D0 = shift(today, 1);
+  const bk = await as(A).book({ aset_id: bilikB.id, mula: `${D0}T14:00`, tamat: `${D0}T16:00`, tujuan: 'Taklimat Umum Ujian', ...ROOM,
+    perlu_teknikal: true, bantuan_teknikal: 'PA', pegawai_teknikal: C.email, ruj_memo: 'PPD.DLT/UJI/1' });
+  assert.equal(bk.status, 201);
+  const jauh = await as(A).book({ aset_id: bilikB.id, mula: `${shift(today, 6)}T09:00`, tamat: `${shift(today, 6)}T10:00`, tujuan: 'Jauh Ujian', ...ROOM });
+  assert.equal(jauh.status, 201);
+  const l = (await call('GET', `/tempahan/penggunaan-bilik?email=${encodeURIComponent(B.email)}`)).data;
+  const m = l.find(x => x.id === bk.data.id);
+  assert.ok(m, 'any staff member sees the room usage');
+  assert.equal(m.aset_nama, 'UJIAN-TP Bilik B');
+  assert.equal(m.sektor, A.sektor);
+  for (const k of ['pegawai_teknikal', 'ruj_memo', 'peralatan', 'email', 'bantuan_teknikal']) assert.ok(!(k in m), `${k} must not be public`);
+  assert.ok(!l.some(x => x.id === jauh.data.id), 'bookings beyond 3 days are not announced yet');
+  assert.equal((await call('POST', `/tempahan/${bk.data.id}/batal?email=${encodeURIComponent(A.email)}`, { body: { sebab: 'Ujian' } })).status, 200);
+  const l2 = (await call('GET', `/tempahan/penggunaan-bilik?email=${encodeURIComponent(B.email)}`)).data;
+  assert.ok(!l2.some(x => x.id === bk.data.id), 'cancelled bookings disappear');
+});

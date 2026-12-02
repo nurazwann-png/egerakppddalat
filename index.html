@@ -1739,6 +1739,21 @@
     .tp-tugasan-when { color:#b45309; font-weight:600; }
     .tp-badge-today { background:#fde68a; color:#92400e; }
     .tp-batal-opts { display:flex; flex-direction:column; gap:2px; }
+    .tp-auto-label { display:inline-flex; align-items:center; gap:5px; font-size:0.66rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; padding:3px 9px; border-radius:20px; margin-bottom:8px; }
+    .tp-tugasan .tp-auto-label { background:#d97706; color:#fff; }
+    .tp-tugasan-arahan { font-size:0.8rem; color:#78350f; background:#fef3c7; border-radius:8px; padding:8px 10px; margin:0 0 6px; line-height:1.45; }
+    /* Pemakluman umum: penggunaan bilik (semua pengguna) */
+    .tp-guna { margin:0 0 1.25rem; border:1.5px solid #93c5fd; border-left:5px solid #2563eb; border-radius:12px; background:#eff6ff; padding:14px 16px; }
+    .tp-guna .tp-auto-label { background:#2563eb; color:#fff; }
+    .tp-guna-head { display:flex; align-items:center; gap:10px; font-weight:700; color:#1e3a8a; font-size:0.95rem; margin-bottom:4px; }
+    .tp-guna-intro { font-size:0.8rem; color:#1e40af; margin:0 0 8px; line-height:1.45; }
+    .tp-guna-item { background:#fff; border:1px solid #bfdbfe; border-radius:10px; padding:9px 12px; margin-top:6px; font-size:0.8rem; color:#1f2937; display:flex; flex-direction:column; gap:2px; }
+    .tp-guna-bilik { font-weight:700; font-size:0.88rem; color:#1e3a8a; display:flex; justify-content:space-between; gap:8px; align-items:flex-start; flex-wrap:wrap; }
+    .tp-guna-when { color:#475569; }
+    .tp-guna-more { margin-top:6px; background:none; border:none; color:#1d4ed8; font-size:0.78rem; font-weight:600; cursor:pointer; padding:4px 0; }
+    .tp-badge-info { background:#dbeafe; color:#1e40af; }
+    .tp-konflik { margin-top:6px; padding:8px 10px; border-radius:8px; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; font-size:0.78rem; line-height:1.45; }
+    .tp-konflik .tp-btn { margin-top:6px; }
     .submit-btn.tp-btn-danger { background:#dc2626 !important; border-color:#dc2626 !important; }
     .tp-sebab { font-size:0.75rem; color:#991b1b; margin-top:3px; }
     .tp-ketua-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:10px; }
@@ -3148,7 +3163,6 @@
       <div class="glass-card active" id="tab-utama">
 
         <!-- Tugasan Pasukan Teknikal — hanya untuk pegawai yang ditugaskan -->
-        <div id="tp-tugasan-saya" class="tp-tugasan" style="display:none;" role="region" aria-label="Tugasan Pasukan Teknikal anda"></div>
 
         <!-- Pemakluman — first thing user sees -->
         <div class="notice-board" style="margin-top:0; margin-bottom:1.5rem;">
@@ -3156,6 +3170,8 @@
             <div class="notice-board-title"><i class="fa-solid fa-bullhorn"></i> <span data-i18n="notice.title">Pemakluman</span></div>
             <button class="notice-add-btn" onclick="openNoticeModal()"><i class="fa-solid fa-plus"></i> <span data-i18n="notice.add">Tambah</span></button>
           </div>
+          <div id="tp-tugasan-saya" class="tp-tugasan" style="display:none;" role="region" aria-label="Tugasan Pasukan Teknikal anda"></div>
+          <div id="tp-penggunaan-bilik" class="tp-guna" style="display:none;" role="region" aria-label="Penggunaan bilik"></div>
           <div class="notice-list" id="notice-list"><div class="notice-empty"><i class="fa-solid fa-bell-slash"></i><span data-i18n="notice.empty">Tiada pemakluman.</span></div></div>
         </div>
 
@@ -3654,7 +3670,7 @@
               <label for="tp-f-ruj" class="tp-label" style="margin-top:8px;">No. rujukan memo (pilihan)</label>
               <input id="tp-f-ruj" class="form-input" maxlength="100" placeholder="Cth: PPD.DLT.100-1/2/3 (12)" autocomplete="off">
               <p class="field-note"><i class="fa-solid fa-envelope-open-text"></i> Memo penugasan rasmi akan dihantar melalui e-mel kepada pegawai teknikal. Isi nombor rujukan mengikut surat rasmi program; jika dibiarkan kosong, nombor rujukan sistem digunakan.</p>
-              <p class="field-note" id="tp-f-pegawai-note"><i class="fa-solid fa-circle-info"></i> Seorang pegawai hanya boleh bertugas untuk satu program pada satu masa. Pegawai yang sudah bertugas tidak boleh dipilih.</p>
+              <p class="field-note" id="tp-f-pegawai-note"><i class="fa-solid fa-circle-info"></i> Hanya pegawai yang <strong>tiada pergerakan dalam e-Gerak</strong> pada tarikh dan masa program dipaparkan. Seorang pegawai hanya boleh bertugas untuk satu program pada satu masa.</p>
             </div>
           </fieldset>
         </div>
@@ -3663,6 +3679,24 @@
           <button type="submit" class="submit-btn" style="margin-top:0;width:auto;padding:10px 18px;"><i class="fa-solid fa-magnifying-glass"></i> Semak &amp; Teruskan</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- e-Tempahan: pegawai teknikal mencari pengganti -->
+  <div id="tp-ganti-overlay" class="tp-overlay" style="display:none;" onclick="if(event.target===this)tpGantiClose()">
+    <div class="tp-modal" role="dialog" aria-modal="true" aria-labelledby="tp-ganti-title" style="max-width:500px;">
+      <div class="tp-modal-head">
+        <h3 id="tp-ganti-title"><i class="fa-solid fa-people-arrows"></i> Cari Pengganti Pasukan Teknikal</h3>
+        <button type="button" class="tp-close" onclick="tpGantiClose()" aria-label="Tutup">&times;</button>
+      </div>
+      <div id="tp-ganti-detail" class="tp-pemohon" style="margin-bottom:10px;"></div>
+      <label for="tp-ganti-pilih" class="tp-label">Pegawai pengganti <span class="req-star">*</span></label>
+      <select id="tp-ganti-pilih" class="form-select" style="padding-left:14px;"></select>
+      <p class="field-note"><i class="fa-solid fa-circle-info"></i> Hanya rakan Pasukan Teknikal yang <strong>tiada pergerakan dalam e-Gerak</strong> dan tidak bertugas untuk program lain pada masa itu dipaparkan. Pengganti terus ditugaskan dan menerima memo penugasan (PDF); anda menerima memo pembatalan; pemohon dan ketua sektor dimaklumkan.</p>
+      <div class="tp-modal-actions">
+        <button type="button" class="tp-btn tp-btn-outline" onclick="tpGantiClose()">Nanti</button>
+        <button type="button" id="tp-ganti-simpan" class="submit-btn" style="margin-top:0;width:auto;padding:10px 18px;" onclick="tpGantiSubmit()"><i class="fa-solid fa-user-check"></i> Tetapkan pengganti</button>
+      </div>
     </div>
   </div>
 
@@ -7279,7 +7313,7 @@
         renderCalendar();
         updateSelectedDayEvents(localDateStr());
         loadNotices();
-        if (typeof tpLoadTugasanSaya === 'function') tpLoadTugasanSaya();
+        if (typeof tpLoadTugasanSaya === 'function') { tpLoadTugasanSaya(); tpLoadPenggunaanBilik(); }
         switchTab('utama');
         initPushNotifications();
       } else {
@@ -7350,7 +7384,7 @@
       } else if (tabName === 'tempahan') {
         tpLoad();
       } else if (tabName === 'utama' && typeof tpLoadTugasanSaya === 'function') {
-        tpLoadTugasanSaya();
+        tpLoadTugasanSaya(); tpLoadPenggunaanBilik();
       }
     }
 
@@ -7661,6 +7695,14 @@
         return;
       }
 
+      // Pegawai Pasukan Teknikal: amaran jika pergerakan bertindih dengan tugasan (perlu cari pengganti)
+      let tugasanPerluGanti = [];
+      if (!DEMO_MODE && typeof tpSemakKonflikPergerakan === 'function') {
+        const semak = await tpSemakKonflikPergerakan(tarikhMula, tarikhAkhir, masa, tujuan);
+        if (semak === false) return;
+        tugasanPerluGanti = semak;
+      }
+
       const dates = dateRange(tarikhMula, tarikhAkhir);
 
       try {
@@ -7745,6 +7787,7 @@
         panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
         showToast(savedDates.length > 1 ? t('toast.recordSentMulti').replace('{n}', savedDates.length) : t('toast.recordSent'), 'success');
+        if (tugasanPerluGanti.length && typeof tpBukaGanti === 'function') setTimeout(() => tpBukaGanti(tugasanPerluGanti[0]), 600);
       } catch (err) {
         console.error(err);
         showToast(`Gagal: ${err.message}`, 'error');

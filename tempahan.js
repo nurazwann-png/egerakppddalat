@@ -171,6 +171,7 @@ function tpRenderMine() {
       <div class="tp-mine-main">
         <div class="tp-mine-title"><i class="fa-solid ${j.icon}"></i> ${tpEsc(t.aset_nama)} ${badge}</div>
         <div class="tp-mine-sub">${sub}</div>${warn}
+        ${kind === 'akan' && t.konflik_pegawai ? `<div class="tp-konflik"><i class="fa-solid fa-triangle-exclamation"></i> Pegawai teknikal <strong>${tpEsc(t.pegawai_teknikal_nama || '')}</strong> kini ada pergerakan (${tpEsc(t.konflik_teks)}). Pegawai tersebut perlu mencari pengganti; anda juga boleh tekan <strong>Ubah</strong> untuk memilih pegawai lain.</div>` : ''}
         ${kind === 'batal' && t.sebab_batal ? `<div class="tp-sebab"><i class="fa-solid fa-ban"></i> Sebab: ${tpEsc(t.sebab_batal)}${t.dibatalkan_oleh === 'penyelaras' ? ' (oleh penyelaras)' : ''}</div>` : ''}
       </div>
       <div class="tp-mine-actions">${actions}</div>
@@ -242,7 +243,10 @@ async function tpRefreshPegawai() {
   const r = await tpApi(q, { admin: !currentUserSession });
   tp.teknikal = r.ok ? r.data : [];
   if (!tp.teknikal.length) {
-    sel.innerHTML = '<option value="">Tiada pegawai dalam senarai Pasukan Teknikal</option>';
+    sel.innerHTML = mula && tamat
+      ? '<option value="">Tiada pegawai teknikal yang lapang pada masa ini (semua ada pergerakan)</option>'
+      : '<option value="">Tiada pegawai dalam senarai Pasukan Teknikal</option>';
+    if (keep) showToast('Pegawai teknikal yang dipilih tidak lagi tersedia pada masa itu. Sila pilih pegawai lain.', 'error');
     return;
   }
   const busyTxt = p => (p.bertugas || []).map(b => `${b.tujuan} (${b.aset_nama}, ${b.mula.slice(11)}–${b.tamat.slice(11)})`).join('; ');
@@ -253,7 +257,7 @@ async function tpRefreshPegawai() {
   const ok = tp.teknikal.find(p => p.email === keep && p.tersedia !== false);
   sel.value = ok ? keep : '';
   delete sel.dataset.want;
-  if (keep && !ok) showToast('Pegawai teknikal yang dipilih sudah bertugas pada masa itu. Sila pilih pegawai lain.', 'error');
+  if (keep && !ok) showToast('Pegawai teknikal yang dipilih tidak tersedia pada masa itu (bertugas atau ada pergerakan dalam e-Gerak). Sila pilih pegawai lain.', 'error');
 }
 
 function tpSyncEndDate() {
@@ -845,6 +849,7 @@ function tpRenderBookings(containerId, rows, aset, { admin }) {
       ${row('Mod / peserta', [b.mod_program ? TP_MOD[b.mod_program] : '', b.penumpang != null ? `${b.penumpang} orang` : ''].filter(Boolean).join(' · '))}
       ${row('Peralatan', alat.map(x => `<span class="tp-tag">${tpEsc(x)}</span>`).join(''))}
       ${row('Teknikal', tek)}
+      ${admin && b.konflik_pegawai ? `<div class="tp-konflik"><i class="fa-solid fa-triangle-exclamation"></i> <strong>Menunggu pengganti:</strong> pegawai teknikal ada pergerakan (${tpEsc(b.konflik_teks)}). Tukar pegawai di bawah jika perlu.</div>` : ''}
       ${admin && b.pegawai_teknikal ? row('Ruj. memo', b.ruj_memo ? tpEsc(b.ruj_memo) : '<em>Rujukan sistem</em>') : ''}
       ${admin && b.pegawai_teknikal ? row('Memo', `${b.memo_dihantar_at
         ? `<span class="tp-badge tp-badge-ok">Dihantar</span> ${tpEsc(tpDate(tpUtcToMyt(b.memo_dihantar_at).slice(0, 10)))} ${tpEsc(tpUtcToMyt(b.memo_dihantar_at).slice(11, 16))}`
@@ -1085,6 +1090,7 @@ async function tpLoadTugasanSaya() {
     const r = await tpApi('/tempahan/tugasan-saya');
     list = r.ok && Array.isArray(r.data) ? r.data : [];
   } catch (e) {}
+  tp.tugasanSaya = list;
   if (!list.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
   const now = tpNowDt();
   const today = mytTodayStr();
@@ -1094,8 +1100,10 @@ async function tpLoadTugasanSaya() {
     : b.mula.slice(0, 10) === esok ? '<span class="tp-badge tp-badge-today">Esok</span>' : '';
   const row = (k, v) => v ? `<div class="tp-book-row"><span>${k}</span><span>${v}</span></div>` : '';
   box.innerHTML = `
+    <span class="tp-auto-label"><i class="fa-solid fa-lock"></i> Untuk Anda · Tugasan Pasukan Teknikal</span>
     <div class="tp-tugasan-head"><i class="fa-solid fa-user-gear"></i> Anda ditugaskan sebagai Pasukan Teknikal</div>
-    <p class="tp-tugasan-intro">Anda telah dilantik sebagai pegawai Pasukan Teknikal bagi ${list.length > 1 ? `${list.length} program` : 'program'} berikut. Sila buat persediaan peralatan dan hadir mengikut masa yang ditetapkan. Memo rasmi turut dihantar ke e-mel anda.</p>
+    <p class="tp-tugasan-intro">Anda telah dilantik sebagai pegawai Pasukan Teknikal bagi ${list.length > 1 ? `${list.length} program` : 'program'} berikut. Memo rasmi turut dihantar ke e-mel anda.</p>
+    <p class="tp-tugasan-arahan"><i class="fa-solid fa-clipboard-check"></i> Tuan/puan dikehendaki membuat persediaan peralatan dan <strong>hadir 30 minit sebelum program bermula</strong>. Jika tidak dapat hadir, sila cari pengganti segera.</p>
     ${list.map(b => {
       const alat = tpAlat(b);
       return `<div class="tp-tugasan-item">
@@ -1106,6 +1114,10 @@ async function tpLoadTugasanSaya() {
         ${row('Bantuan', tpEsc(b.bantuan_teknikal))}
         ${row('Peralatan', alat.map(x => `<span class="tp-tag">${tpEsc(x)}</span>`).join(''))}
         ${row('Ruj. memo', tpEsc(b.ruj_memo))}
+        ${b.konflik_pegawai
+          ? `<div class="tp-konflik"><i class="fa-solid fa-triangle-exclamation"></i> <strong>Anda ada pergerakan pada masa program</strong> (${tpEsc(b.konflik_teks)}). Sila cari pengganti.<br>
+              <button type="button" class="tp-btn tp-btn-outline" onclick="tpBukaGantiId('${b.id}')"><i class="fa-solid fa-people-arrows"></i> Cari pengganti</button></div>`
+          : `<div><button type="button" class="tp-btn tp-btn-outline" style="padding:4px 10px;font-size:0.75rem;" onclick="tpBukaGantiId('${b.id}')"><i class="fa-solid fa-people-arrows"></i> Tidak dapat hadir? Cari pengganti</button></div>`}
       </div>`;
     }).join('')}`;
   box.style.display = '';
@@ -1155,4 +1167,91 @@ function tpBatalSubmit() {
   const sebab = pilihan === 'lain' ? document.getElementById('tp-batal-lain').value.trim() : pilihan;
   if (!sebab) { showToast('Sila nyatakan sebab pembatalan.', 'error'); document.getElementById('tp-batal-lain').focus(); return; }
   tpBatalClose(sebab);
+}
+
+
+// ── Pegawai teknikal: amaran pergerakan & cari pengganti ───────────────────
+// Dipanggil oleh borang pergerakan sebelum simpan. Pulangkan false (batal), atau senarai tugasan yang perlu diganti.
+async function tpSemakKonflikPergerakan(dari, hingga, masa, tujuan) {
+  if (!currentUserSession) return [];
+  let list = [];
+  try {
+    const q = `/tempahan/konflik-pergerakan?dari=${encodeURIComponent(dari)}&hingga=${encodeURIComponent(hingga)}&masa=${encodeURIComponent(masa || '')}&tujuan=${encodeURIComponent(tujuan || '')}`;
+    const r = await tpApi(q);
+    list = r.ok && Array.isArray(r.data) ? r.data : [];
+  } catch (e) { return []; }
+  if (!list.length) return [];
+  const tugas = list.map(b => `${b.tujuan} (${b.aset_nama}, ${tpRange(b.mula, b.tamat)})`).join('; ');
+  const ok = await tpAskToast(`Anda ditugaskan sebagai Pasukan Teknikal bagi: ${tugas}. Pergerakan ini bertindih dengan tugasan tersebut. Jika anda teruskan, anda perlu mencari pengganti.`,
+    'Teruskan & cari pengganti', 'Batal');
+  return ok ? list : false;
+}
+
+let tpGantiTugas = null;
+async function tpBukaGanti(b) {
+  tpGantiTugas = b;
+  document.getElementById('tp-ganti-detail').innerHTML =
+    `<i class="fa-solid fa-calendar-check"></i> <strong>${tpEsc(b.tujuan)}</strong><br>${tpEsc(tpRange(b.mula, b.tamat))} · ${tpEsc(b.aset_nama || '')}`;
+  const sel = document.getElementById('tp-ganti-pilih');
+  sel.innerHTML = '<option value="">Memuatkan…</option>';
+  document.getElementById('tp-ganti-overlay').style.display = 'flex';
+  const r = await tpApi(`/tempahan/teknikal?mula=${encodeURIComponent(b.mula)}&tamat=${encodeURIComponent(b.tamat)}&exclude=${encodeURIComponent(b.id)}`);
+  const saya = (currentUserSession.email || '').toLowerCase();
+  const calon = (r.ok ? r.data : []).filter(p => (p.email || '').toLowerCase() !== saya && p.tersedia !== false);
+  sel.innerHTML = calon.length
+    ? '<option value="">— Pilih pengganti —</option>' + calon.map(p => `<option value="${tpEsc(p.email)}">${tpEsc(p.nama)}${p.sektor ? ` (${tpEsc(p.sektor)})` : ''}</option>`).join('')
+    : '<option value="">Tiada rakan Pasukan Teknikal yang lapang pada masa itu</option>';
+  document.getElementById('tp-ganti-simpan').disabled = !calon.length;
+  if (!calon.length) showToast('Tiada pengganti yang lapang. Sila maklumkan pemohon atau penyelaras.', 'error');
+}
+function tpGantiClose() { document.getElementById('tp-ganti-overlay').style.display = 'none'; tpGantiTugas = null; }
+async function tpGantiSubmit() {
+  const pengganti = document.getElementById('tp-ganti-pilih').value;
+  if (!tpGantiTugas) return;
+  if (!pengganti) { showToast('Sila pilih pegawai pengganti.', 'error'); return; }
+  const btn = document.getElementById('tp-ganti-simpan');
+  btn.disabled = true;
+  const r = await tpApi(`/tempahan/${encodeURIComponent(tpGantiTugas.id)}/ganti`, { method: 'POST', body: { pengganti } });
+  btn.disabled = false;
+  if (!r.ok) { showToast(r.data.error || 'Gagal menetapkan pengganti.', 'error'); return; }
+  tpGantiClose();
+  showToast(`${r.data.pengganti} kini ditugaskan sebagai pengganti. Memo telah dihantar.`, 'success');
+  tpLoadTugasanSaya();
+}
+
+function tpBukaGantiId(id) {
+  const b = (tp.tugasanSaya || []).find(x => x.id === id);
+  if (b) tpBukaGanti(b);
+}
+
+
+// ── Pemakluman umum (semua pengguna): penggunaan bilik 3 hari ke hadapan ─────
+let tpGunaSemua = false;
+async function tpLoadPenggunaanBilik() {
+  const box = document.getElementById('tp-penggunaan-bilik');
+  if (!box || !currentUserSession) return;
+  let list = [];
+  try {
+    const r = await tpApi('/tempahan/penggunaan-bilik');
+    list = r.ok && Array.isArray(r.data) ? r.data : [];
+  } catch (e) {}
+  if (!list.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  const now = tpNowDt();
+  const today = mytTodayStr();
+  const esok = tpAddDays(today, 1);
+  const badge = b => b.mula <= now ? '<span class="tp-badge tp-badge-ok">Sedang berlangsung</span>'
+    : b.mula.slice(0, 10) === today ? '<span class="tp-badge tp-badge-today">Hari ini</span>'
+    : b.mula.slice(0, 10) === esok ? '<span class="tp-badge tp-badge-info">Esok</span>' : '';
+  const HAD = 3;
+  const shown = tpGunaSemua ? list : list.slice(0, HAD);
+  box.innerHTML = `
+    <span class="tp-auto-label"><i class="fa-solid fa-robot"></i> Automatik · Penggunaan Bilik</span>
+    <div class="tp-guna-head"><i class="fa-solid fa-door-closed"></i> ${list.length > 1 ? 'Bilik PPD yang digunakan dalam 3 hari ini' : 'Bilik PPD sedang / akan digunakan'}</div>
+    <p class="tp-guna-intro">Bilik berikut tidak boleh digunakan pada masa tersebut. Sila elakkan bunyi bising di sekitar bilik semasa program berlangsung.</p>
+    ${shown.map(b => `<div class="tp-guna-item">
+        <div class="tp-guna-bilik"><span><i class="fa-solid fa-location-dot"></i> ${tpEsc(b.aset_nama)} — ${tpEsc(b.tujuan)}</span>${badge(b)}</div>
+        <div class="tp-guna-when"><i class="fa-regular fa-clock"></i> ${tpEsc(tpRange(b.mula, b.tamat))}${b.sektor ? ` · Anjuran ${tpEsc(b.sektor)}` : ''}</div>
+      </div>`).join('')}
+    ${list.length > HAD ? `<button type="button" class="tp-guna-more" onclick="tpGunaSemua=!tpGunaSemua;tpLoadPenggunaanBilik()">${tpGunaSemua ? 'Tunjuk sedikit' : `Lihat ${list.length - HAD} lagi`}</button>` : ''}`;
+  box.style.display = '';
 }
