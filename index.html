@@ -3113,6 +3113,10 @@
             <div class="tp-an-title" style="margin-top:1.25rem;"><i class="fa-solid fa-user-tie"></i> Ketua Sektor (penerima salinan memo)</div>
             <p class="tp-hint">Setiap memo penugasan Pasukan Teknikal diemelkan kepada pegawai teknikal, dengan salinan (cc) secara automatik kepada <strong>semua ketua sektor pegawai tersebut</strong> (SP atau PTIS) dan kepada pemohon. Lebih daripada seorang ketua boleh ditetapkan bagi setiap sektor.</p>
             <div id="tp-ketua" class="tp-ketua-grid"></div>
+
+            <div class="tp-an-title" style="margin-top:1.25rem;"><i class="fa-solid fa-signature"></i> Ketua Jabatan (penandatangan memo)</div>
+            <p class="tp-hint">Pemohon memilih salah seorang daripada senarai ini dalam borang tempahan. Nama dan jawatan tandatangan dicetak di bahagian tandatangan memo, dan penandatangan menerima salinan e-mel. Jika jawatan tandatangan dibiarkan kosong, jawatan dalam profil staf digunakan.</p>
+            <div id="tp-kj"></div>
           </div>
 
           <div class="insights-panel">
@@ -3667,6 +3671,8 @@
               <textarea id="tp-f-bantuan" class="form-textarea" maxlength="300" rows="2" placeholder="Cth: Kawalan audio/PA, siaran langsung Zoom/Google Meet, rakaman video, kawalan slaid"></textarea>
               <label for="tp-f-pegawai" class="tp-label" style="margin-top:8px;">Pegawai Pasukan Teknikal <span class="req-star">*</span></label>
               <select id="tp-f-pegawai" class="form-select"></select>
+              <label for="tp-f-ttd" class="tp-label" style="margin-top:8px;">Ketua jabatan (penandatangan memo) <span class="req-star" id="tp-f-ttd-star">*</span></label>
+              <select id="tp-f-ttd" class="form-select"></select>
               <label for="tp-f-ruj" class="tp-label" style="margin-top:8px;">No. rujukan memo (pilihan)</label>
               <input id="tp-f-ruj" class="form-input" maxlength="100" placeholder="Cth: PPD.DLT.100-1/2/3 (12)" autocomplete="off">
               <p class="field-note"><i class="fa-solid fa-envelope-open-text"></i> Memo penugasan rasmi akan dihantar melalui e-mel kepada pegawai teknikal. Isi nombor rujukan mengikut surat rasmi program; jika dibiarkan kosong, nombor rujukan sistem digunakan.</p>

@@ -228,7 +228,23 @@ function tpToggleTeknikal() {
   document.getElementById('tp-f-teknikal-wrap').style.display = ya ? '' : 'none';
   document.getElementById('tp-f-bantuan').required = ya;
   document.getElementById('tp-f-pegawai').required = ya;
-  if (ya) tpRefreshPegawai();
+  if (ya) { tpRefreshPegawai(); tpRefreshTtd(); }
+}
+
+// Senarai ketua jabatan (penandatangan memo) yang ditetapkan admin
+async function tpRefreshTtd() {
+  const sel = document.getElementById('tp-f-ttd');
+  const keep = sel.value || sel.dataset.want || '';
+  let list = [];
+  try { const r = await tpApi('/tempahan/ketua-jabatan'); list = r.ok && Array.isArray(r.data) ? r.data : []; } catch (e) {}
+  tp.ketuaJabatan = list;
+  sel.required = list.length > 0;
+  document.getElementById('tp-f-ttd-star').style.display = list.length ? '' : 'none';
+  sel.innerHTML = list.length
+    ? '<option value="">— Pilih ketua jabatan —</option>' + list.map(k => `<option value="${tpEsc(k.email)}">${tpEsc(k.nama)}${k.jawatan ? ` — ${tpEsc(k.jawatan)}` : ''}</option>`).join('')
+    : '<option value="">Belum ditetapkan oleh admin (memo ditandatangani oleh pemohon)</option>';
+  sel.value = list.some(k => k.email === keep) ? keep : '';
+  delete sel.dataset.want;
 }
 
 // Senarai pegawai teknikal dengan ketersediaan bagi slot yang dipilih (1 pegawai = 1 program)
@@ -300,6 +316,7 @@ async function tpOpenForm(pre = {}, editingId = null) {
   tpSetRadio('tp-f-teknikal', pre.perlu_teknikal === true ? 'ya' : pre.perlu_teknikal === false && pre.mod_program ? 'tidak' : '');
   document.getElementById('tp-f-bantuan').value = pre.bantuan_teknikal || '';
   document.getElementById('tp-f-ruj').value = pre.ruj_memo || '';
+  document.getElementById('tp-f-ttd').dataset.want = pre.penandatangan || '';
   const peg = document.getElementById('tp-f-pegawai');
   peg.innerHTML = '';
   peg.dataset.want = pre.pegawai_teknikal || '';
@@ -338,11 +355,13 @@ function tpFormSubmit(e) {
       bantuan_teknikal: perlu === 'ya' ? v('tp-f-bantuan') : '',
       pegawai_teknikal: perlu === 'ya' ? v('tp-f-pegawai') : '',
       ruj_memo: perlu === 'ya' ? v('tp-f-ruj') : '',
+      penandatangan: perlu === 'ya' ? v('tp-f-ttd') : '',
     });
     if (!draft.mod_program) { showToast('Sila pilih mod program (Bersemuka atau Hybrid).', 'error'); return; }
     if (!perlu) { showToast('Sila nyatakan sama ada bantuan Pasukan Teknikal diperlukan.', 'error'); return; }
     if (perlu === 'ya' && !draft.bantuan_teknikal) { showToast('Sila nyatakan bentuk bantuan teknikal yang diperlukan.', 'error'); document.getElementById('tp-f-bantuan').focus(); return; }
     if (perlu === 'ya' && !draft.pegawai_teknikal) { showToast('Sila pilih pegawai Pasukan Teknikal.', 'error'); document.getElementById('tp-f-pegawai').focus(); return; }
+    if (perlu === 'ya' && !draft.penandatangan && (tp.ketuaJabatan || []).length) { showToast('Sila pilih ketua jabatan yang akan menandatangani memo.', 'error'); document.getElementById('tp-f-ttd').focus(); return; }
   }
   tpCloseForm();
   tpShowCard(draft);
@@ -378,6 +397,7 @@ function tpRenderCard() {
       ? `Ya — ${tpEsc(d.bantuan_teknikal)}<br>Pegawai: <strong>${tpEsc((tp.teknikal.find(p => p.email === d.pegawai_teknikal) || {}).nama || d.pegawai_teknikal_nama || d.pegawai_teknikal)}</strong>`
       : 'Tidak') : ''}
     ${d.perlu_teknikal ? row('Ruj. memo', d.ruj_memo ? tpEsc(d.ruj_memo) : '<em>Rujukan sistem</em>') : ''}
+    ${d.perlu_teknikal ? row('Tandatangan memo', tpEsc((((tp.ketuaJabatan || []).find(k => k.email === d.penandatangan)) || {}).nama || d.penandatangan_nama || '') || '<em>Pemohon</em>') : ''}
     ${row('Catatan', tpEsc(d.catatan))}
   </table>`;
   if (dipilihAuto && aset) html += `<div class="tp-status tp-status-warn" style="margin-top:10px;"><i class="fa-solid fa-robot"></i> Ejen memilih <strong>${tpEsc(aset.nama)}</strong> kerana ia kosong pada masa itu. Tekan Ubah untuk pilih aset lain.</div>`;
@@ -462,7 +482,8 @@ async function tpEditBooking(id) {
   tpOpenForm({ aset_id: t.aset_id, jenis: t.aset_jenis, mula: t.mula, tamat: t.tamat, tujuan: t.tujuan,
     destinasi: t.destinasi, penumpang: t.penumpang, catatan: t.catatan, mod_program: t.mod_program, peralatan: t.peralatan,
     peralatan_lain: t.peralatan_lain, perlu_teknikal: t.perlu_teknikal, bantuan_teknikal: t.bantuan_teknikal,
-    pegawai_teknikal: t.pegawai_teknikal, pegawai_teknikal_nama: t.pegawai_teknikal_nama, ruj_memo: t.ruj_memo }, id);
+    pegawai_teknikal: t.pegawai_teknikal, pegawai_teknikal_nama: t.pegawai_teknikal_nama, ruj_memo: t.ruj_memo,
+    penandatangan: t.penandatangan, penandatangan_nama: t.penandatangan_nama }, id);
 }
 
 async function tpCancelBooking(id) {
@@ -851,6 +872,7 @@ function tpRenderBookings(containerId, rows, aset, { admin }) {
       ${row('Teknikal', tek)}
       ${admin && b.konflik_pegawai ? `<div class="tp-konflik"><i class="fa-solid fa-triangle-exclamation"></i> <strong>Menunggu pengganti:</strong> pegawai teknikal ada pergerakan (${tpEsc(b.konflik_teks)}). Tukar pegawai di bawah jika perlu.</div>` : ''}
       ${admin && b.pegawai_teknikal ? row('Ruj. memo', b.ruj_memo ? tpEsc(b.ruj_memo) : '<em>Rujukan sistem</em>') : ''}
+      ${admin && b.pegawai_teknikal ? row('Tandatangan', tpEsc(b.penandatangan_nama || '') || '<em>Pemohon</em>') : ''}
       ${admin && b.pegawai_teknikal ? row('Memo', `${b.memo_dihantar_at
         ? `<span class="tp-badge tp-badge-ok">Dihantar</span> ${tpEsc(tpDate(tpUtcToMyt(b.memo_dihantar_at).slice(0, 10)))} ${tpEsc(tpUtcToMyt(b.memo_dihantar_at).slice(11, 16))}`
         : '<span class="tp-badge tp-badge-warn">Belum dihantar</span>'}
@@ -986,6 +1008,7 @@ async function tpAdminLoadTeknikal() {
     : '<option value="">Tiada staf SP / PTIS lain untuk ditambah</option>') +
     active.map(s => `<option value="${tpEsc(s.email)}">${tpEsc(s.nama)} (${tpEsc(s.sektor || '-')})</option>`).join('');
   tpAdminRenderKetua(allStaff);
+  tpAdminRenderKetuaJabatan(allStaff);
   document.getElementById('tp-pt-body').innerHTML = tp.admin.pt.map(p => `<tr>
       <td style="font-weight:600;">${tpEsc(p.nama || p.email)}${p.nyahaktif_at ? ' <span class="tp-badge tp-badge-off">Tidak aktif</span>' : ''}${!p.nyahaktif_at && p.layak === false ? ' <span class="tp-badge tp-badge-warn" title="Hanya staf SP dan PTIS boleh dipilih">Bukan SP/PTIS — tidak boleh dipilih</span>' : ''}</td>
       <td>${tpEsc(p.sektor || '-')}</td><td>${p.tugasan_akan_datang}</td>
@@ -1254,4 +1277,48 @@ async function tpLoadPenggunaanBilik() {
       </div>`).join('')}
     ${list.length > HAD ? `<button type="button" class="tp-guna-more" onclick="tpGunaSemua=!tpGunaSemua;tpLoadPenggunaanBilik()">${tpGunaSemua ? 'Tunjuk sedikit' : `Lihat ${list.length - HAD} lagi`}</button>` : ''}`;
   box.style.display = '';
+}
+
+
+// ── Admin: ketua jabatan (penandatangan memo) ─────────────────────────────
+async function tpAdminRenderKetuaJabatan(allStaff) {
+  const box = document.getElementById('tp-kj');
+  if (!box) return;
+  const r = await tpApi('/admin/ketua-jabatan', { admin: true });
+  const list = r.ok ? r.data : [];
+  const taken = new Set(list.map(k => k.email));
+  box.innerHTML = `<div class="tp-ketua">
+      <div class="tp-ketua-now">${list.length
+        ? list.map(k => `<div class="tp-ketua-item"><span><strong>${tpEsc(k.nama || k.email)}</strong> — ${tpEsc(k.jawatan_ttd || k.jawatan || '-')}${k.nyahaktif_at ? ' <span class="tp-badge tp-badge-off">Tidak aktif</span>' : ''}</span>
+            <button type="button" class="staff-action-btn staff-action-off" onclick="tpAdminRemoveKetuaJabatan('${tpEsc(k.email)}')"><i class="fa-solid fa-user-minus"></i> Buang</button></div>`).join('')
+        : '<span><span class="tp-badge tp-badge-warn">Belum ditetapkan</span> Memo akan ditandatangani oleh pemohon sehingga senarai ini diisi.</span>'}</div>
+      <div class="tp-ketua-row" style="flex-wrap:wrap;">
+        <label class="tp-sr" for="tp-kj-staf">Pilih staf</label>
+        <select id="tp-kj-staf" class="form-select" style="flex:1 1 220px;">
+          <option value="">— Pilih staf —</option>
+          ${allStaff.filter(s => !taken.has((s.email || '').toLowerCase())).map(s => `<option value="${tpEsc(s.email)}">${tpEsc(s.nama)} (${tpEsc(s.sektor || '-')})</option>`).join('')}
+        </select>
+        <label class="tp-sr" for="tp-kj-jawatan">Jawatan tandatangan</label>
+        <input id="tp-kj-jawatan" class="form-input" style="flex:1 1 220px;padding-left:12px;" maxlength="120" placeholder="Jawatan (cth: Pegawai Pendidikan Daerah Dalat)">
+        <button type="button" class="tp-btn tp-btn-outline" onclick="tpAdminAddKetuaJabatan()"><i class="fa-solid fa-user-plus"></i> Tambah</button>
+      </div>
+    </div>`;
+}
+
+async function tpAdminAddKetuaJabatan() {
+  const email = document.getElementById('tp-kj-staf').value;
+  const jawatan_ttd = document.getElementById('tp-kj-jawatan').value.trim();
+  if (!email) { showToast('Sila pilih staf.', 'error'); return; }
+  const r = await tpApi('/admin/ketua-jabatan', { method: 'POST', admin: true, body: { email, jawatan_ttd } });
+  if (!r.ok) { showToast(r.data.error || 'Gagal menambah ketua jabatan.', 'error'); return; }
+  showToast('Ketua jabatan ditambah ke senarai penandatangan.', 'success');
+  tpAdminLoadTeknikal();
+}
+
+async function tpAdminRemoveKetuaJabatan(email) {
+  if (!(await tpAskToast(`Buang ${email} daripada senarai penandatangan memo? Memo tempahan sedia ada tidak berubah.`, 'Ya, buang', 'Batal'))) return;
+  const r = await tpApi(`/admin/ketua-jabatan/${encodeURIComponent(email)}`, { method: 'DELETE', admin: true });
+  if (!r.ok) { showToast(r.data.error || 'Gagal membuang.', 'error'); return; }
+  showToast('Dibuang daripada senarai penandatangan.', 'success');
+  tpAdminLoadTeknikal();
 }

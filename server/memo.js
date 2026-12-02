@@ -50,7 +50,7 @@ const N = s => [String(s), false];
  * aset: { nama }, pegawai: { nama, jawatan, sektor, email }, pemohon: { nama, jawatan, sektor, email },
  * ketua: [{ nama, jawatan, sektor }] — ketua sektor pegawai teknikal (penerima salinan; boleh lebih seorang)
  */
-function memoModel(kind, { t, aset, pegawai, pemohon, ketua }, opts = {}) {
+function memoModel(kind, { t, aset, pegawai, pemohon, ketua, penandatangan }, opts = {}) {
   const program = String(t.tujuan || '').trim();
   const perkara = {
     lantik: `PENUGASAN SEBAGAI PASUKAN TEKNIKAL BAGI ${program}`,
@@ -66,7 +66,10 @@ function memoModel(kind, { t, aset, pegawai, pemohon, ketua }, opts = {}) {
   const header = [
     ['Kepada', [[B(String(pegawai.nama).toUpperCase())], ...(pegawai.jawatan ? [[N(pegawai.jawatan)]] : [])]],
     ['Daripada', [[N(pemohon.nama)], ...(pemohon.jawatan ? [[N(pemohon.jawatan)]] : []), ...(sektor ? [[N(sektor)]] : [])]],
-    ['Salinan Kepada', [...ketuaList.map(k => [N(`Ketua ${sektorPenuh(k.sektor)} (${k.nama})`)]), [N(pemohon.nama)]]],
+    // Salinan kepada ketua sektor pegawai yang ditugaskan (nama ketua jika ditetapkan oleh admin)
+    ['Salinan Kepada', ketuaList.length
+      ? ketuaList.map(k => [N(`Ketua ${sektorPenuh(k.sektor || pegawai.sektor)} (${k.nama})`)])
+      : [[N(`Ketua ${sektorPenuh(pegawai.sektor) || 'Sektor'}`)]]],
     ['Ruj. Kami', [[N(rujukan(t))]]],
     ['Tarikh', [[N(tarikhHantar)]]],
     ['Perkara', [[B(perkara)]]],
@@ -105,10 +108,20 @@ function memoModel(kind, { t, aset, pegawai, pemohon, ketua }, opts = {}) {
 
   return {
     kind, perkara, rujukan: rujukan(t), tarikhHantar, header, butiran, body, alat, program,
-    pengirim: { nama: String(pemohon.nama).toUpperCase(), jawatan: pemohon.jawatan || '', sektor },
+    // Tandatangan: ketua jabatan yang dipilih; jika tiada (tempahan lama), pemohon
+    pengirim: penandatangan && penandatangan.nama
+      ? { nama: String(penandatangan.nama).toUpperCase(), jawatan: penandatangan.jawatan || '', sektor: '' }
+      : { nama: String(pemohon.nama).toUpperCase(), jawatan: pemohon.jawatan || '', sektor },
     penyedia: `e-Gerak PPD Dalat/e-Tempahan/${String(t.id).slice(-8).toUpperCase()}`,
     tempat: aset.nama, tarikhProgram: tarikhProgram(t.mula, t.tamat), masaProgram: masaProgram(t.mula, t.tamat),
   };
+}
+
+// Baris di bawah nama penandatangan; nama pejabat tidak diulang jika jawatan sudah menyebut PPD Dalat
+function sigLines(p) {
+  const lines = [p.jawatan, p.sektor].filter(Boolean);
+  if (!lines.some(x => /daerah dalat/i.test(x))) lines.push('Pejabat Pendidikan Daerah Dalat');
+  return lines;
 }
 
 // ── PDF (A4) ────────────────────────────────────────────────────────────────
@@ -208,7 +221,7 @@ function renderPdf(m, { logoPath } = {}) {
     font(false).text('Sekian.', L, doc.y, { width: W, lineGap: GAP });
     doc.moveDown(3); // 3 kali jarak
     font(true).text(`(${m.pengirim.nama})`, L, doc.y, { width: W, lineGap: GAP });
-    for (const ln of [m.pengirim.jawatan, m.pengirim.sektor, 'Pejabat Pendidikan Daerah Dalat'].filter(Boolean)) {
+    for (const ln of sigLines(m.pengirim)) {
       font(false).text(ln, L, doc.y, { width: W, lineGap: GAP });
     }
     doc.moveDown(1.2);
@@ -286,7 +299,7 @@ function renderHtml(m, { logoSrc } = {}) {
   <p style="${F}text-align:justify;margin:0 0 16px 0;">Perhatian dan kerjasama tuan/puan berhubung perkara ini amatlah dihargai dan didahului dengan ucapan terima kasih.</p>
   <p style="${F}margin:0 0 64px 0;">Sekian.</p>
   <p style="${F}font-weight:bold;margin:0;">(${esc(m.pengirim.nama)})</p>
-  ${[m.pengirim.jawatan, m.pengirim.sektor, 'Pejabat Pendidikan Daerah Dalat'].filter(Boolean).map(x => `<p style="${F}margin:0;">${esc(x)}</p>`).join('')}
+  ${sigLines(m.pengirim).map(x => `<p style="${F}margin:0;">${esc(x)}</p>`).join('')}
   <p style="font-family:Arial,Helvetica,sans-serif;font-size:8pt;font-style:italic;margin:28px 0 0 0;">${esc(m.penyedia)}</p>
   <p style="font-family:Arial,Helvetica,sans-serif;font-size:8pt;font-style:italic;color:#555;margin:6px 0 0 0;">Memo ini dijana secara automatik oleh sistem e-Gerak PPD Dalat dan tidak memerlukan tandatangan.</p>
 </div></body></html>`;

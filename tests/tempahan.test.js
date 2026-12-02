@@ -291,7 +291,14 @@ test('memo copies every sector head of the technical officer (Salinan Kepada)', 
     ketua: [{ nama: 'KETUA PTIS', sektor: 'PTIS' }, { nama: 'KETUA DUA', sektor: 'PTIS' }],
   });
   assert.ok(m.html.includes('Ketua Pasukan Teknikal ICT Sekolah (KETUA PTIS)<br>Ketua Pasukan Teknikal ICT Sekolah (KETUA DUA)'));
-  assert.ok(m.text.includes('Salinan Kepada : Ketua Pasukan Teknikal ICT Sekolah (KETUA PTIS); Ketua Pasukan Teknikal ICT Sekolah (KETUA DUA); PEMOHON'));
+  assert.ok(m.text.includes('Salinan Kepada : Ketua Pasukan Teknikal ICT Sekolah (KETUA PTIS); Ketua Pasukan Teknikal ICT Sekolah (KETUA DUA)\n'));
+  // tanpa ketua ditetapkan: tetap salinan kepada ketua sektor pegawai yang ditugaskan (bukan pemohon)
+  const m2 = buildMemo('lantik', {
+    t: { id: 'abc12345', tujuan: 'Mesyuarat X', mula: '2026-12-08T09:00', tamat: '2026-12-08T12:00', peralatan: [] },
+    aset: { nama: 'Bilik Mutiara' }, pegawai: { nama: 'PEGAWAI SP', sektor: 'SP' },
+    pemohon: { nama: 'PEMOHON', sektor: 'SPb', email: 'p@x.test' }, ketua: [],
+  });
+  assert.ok(m2.text.includes('Salinan Kepada : Ketua Sektor Pengurusan\n'));
 });
 
 test('memo is produced as an A4 PDF with the KPM layout text', async () => {
@@ -409,4 +416,30 @@ bilikTest('room usage is announced to everyone for the next 3 days, without inte
   assert.equal((await call('POST', `/tempahan/${bk.data.id}/batal?email=${encodeURIComponent(A.email)}`, { body: { sebab: 'Ujian' } })).status, 200);
   const l2 = (await call('GET', `/tempahan/penggunaan-bilik?email=${encodeURIComponent(B.email)}`)).data;
   assert.ok(!l2.some(x => x.id === bk.data.id), 'cancelled bookings disappear');
+});
+
+bilikTest('applicant picks the head of department who signs the memo (list set by admin)', async () => {
+  const D7 = shift(today, 7);
+  const base = { aset_id: bilikA.id, mula: `${D7}T09:00`, tamat: `${D7}T10:00`, tujuan: 'Taklimat TTD Ujian', ...ROOM,
+    perlu_teknikal: true, bantuan_teknikal: 'PA', pegawai_teknikal: C.email };
+  try {
+    assert.equal((await call('POST', '/admin/ketua-jabatan', { body: { email: B.email, jawatan_ttd: 'Pegawai Pendidikan Daerah Dalat' }, headers: H })).status, 201);
+    const kj = (await call('GET', `/tempahan/ketua-jabatan?email=${encodeURIComponent(A.email)}`)).data;
+    assert.deepEqual(kj.map(k => [k.email, k.jawatan]), [[B.email, 'Pegawai Pendidikan Daerah Dalat']]);
+    assert.equal((await as(A).book(base)).status, 400, 'signer required once the admin has set the list');
+    assert.equal((await as(A).book({ ...base, penandatangan: C.email })).status, 400, 'signer must be in the list');
+    const ok = await as(A).book({ ...base, penandatangan: B.email });
+    assert.equal(ok.status, 201);
+    const mine = (await as(A).mine()).data.find(t => t.id === ok.data.id);
+    assert.equal(mine.penandatangan_nama, B.nama);
+    const { buildMemo } = require('../server/memo');
+    const m = buildMemo('lantik', {
+      t: { id: 'x', tujuan: 'X', mula: `${D7}T09:00`, tamat: `${D7}T10:00`, peralatan: [] }, aset: { nama: 'Bilik' },
+      pegawai: { nama: C.nama, sektor: 'PTIS' }, pemohon: { nama: A.nama, sektor: 'SPr' }, ketua: [],
+      penandatangan: { nama: B.nama, jawatan: 'Pegawai Pendidikan Daerah Dalat' } });
+    assert.ok(m.html.includes(`(${B.nama})`) && !m.html.includes(`(${A.nama})`), 'memo signed by the head of department');
+    assert.ok(!m.html.includes('>Pejabat Pendidikan Daerah Dalat<'), 'office line not repeated when the title already names it');
+  } finally {
+    await call('DELETE', `/admin/ketua-jabatan/${encodeURIComponent(B.email)}`, { headers: H });
+  }
 });

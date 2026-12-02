@@ -403,6 +403,10 @@ async function initDb() {
   // Eskalasi apabila pegawai teknikal ada pergerakan dan belum mencari pengganti (24 jam sebelum program)
   await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS konflik_eskalasi_at TEXT`);
   await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS peringatan_pagi_at TEXT`);
+  await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS penandatangan TEXT`);
+  // Ketua jabatan yang boleh dipilih pemohon sebagai penandatangan memo Pasukan Teknikal (ditetapkan admin)
+  await pool.query(`CREATE TABLE IF NOT EXISTS ketua_jabatan (
+    email TEXT PRIMARY KEY, jawatan_ttd TEXT DEFAULT '', updated_at TEXT NOT NULL)`);
   // Ketua sektor (penerima salinan memo Pasukan Teknikal), ditetapkan admin; boleh lebih seorang bagi setiap sektor
   await pool.query(`CREATE TABLE IF NOT EXISTS ketua_sektor (
     sektor TEXT NOT NULL, email TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (sektor, email))`);
@@ -725,7 +729,7 @@ async function validateTempahan(body, { email, excludeId } = {}) {
 
   // Medan khas tempahan bilik
   data.mod_program = null; data.peralatan = []; data.peralatan_lain = '';
-  data.perlu_teknikal = false; data.bantuan_teknikal = ''; data.pegawai_teknikal = null; data.ruj_memo = '';
+  data.perlu_teknikal = false; data.bantuan_teknikal = ''; data.pegawai_teknikal = null; data.ruj_memo = ''; data.penandatangan = null;
   if (aset.jenis === 'bilik') {
     const mod = String(body.mod_program || '').toLowerCase();
     if (!MOD_PROGRAM.includes(mod)) return { error: 'Sila pilih mod program (Bersemuka atau Hybrid).' };
@@ -756,8 +760,20 @@ async function validateTempahan(body, { email, excludeId } = {}) {
     const ruj = String(body.ruj_memo || '').replace(/\s+/g, ' ').trim();
     if (ruj.length > 100) return { error: 'Nombor rujukan memo terlalu panjang (maksimum 100 aksara).' };
     if (ruj && !/^[\p{L}\p{N} .,\/()\-:_&]+$/u.test(ruj)) return { error: 'Nombor rujukan memo mengandungi aksara yang tidak sah.' };
+    // Ketua jabatan yang menandatangani memo (wajib jika admin sudah menetapkan senarai)
+    let ttd = null;
+    if (perlu) {
+      const senarai = await listKetuaJabatan();
+      const pilih = String(body.penandatangan || '').trim().toLowerCase();
+      if (pilih) {
+        if (!senarai.some(k => k.email === pilih)) return { error: 'Ketua jabatan yang dipilih tiada dalam senarai penandatangan memo.' };
+        ttd = pilih;
+      } else if (senarai.length) {
+        return { error: 'Sila pilih ketua jabatan yang akan menandatangani memo.' };
+      }
+    }
     Object.assign(data, { mod_program: mod, peralatan: [...new Set(alat)], peralatan_lain: lain,
-      perlu_teknikal: perlu, bantuan_teknikal: perlu ? bantuan : '', pegawai_teknikal: pegawai, ruj_memo: perlu ? ruj : '' });
+      perlu_teknikal: perlu, bantuan_teknikal: perlu ? bantuan : '', pegawai_teknikal: pegawai, ruj_memo: perlu ? ruj : '', penandatangan: ttd });
   }
   return { data, aset };
 }
@@ -776,10 +792,19 @@ async function checkTempahanAvailability(aset, data, excludeId) {
     cadangan: clashes.length ? await suggestTempahanAlternatives(aset, data.mula, data.tamat, excludeId) : { aset_lain: [], slot_seterusnya: null },
   };
 }
+// Senarai ketua jabatan (penandatangan memo): jawatan tandatangan ditetapkan admin, jika kosong guna jawatan staf
+async function listKetuaJabatan() {
+  const { rows } = await pool.query(
+    `SELECT LOWER(k.email) AS email, s.nama, COALESCE(NULLIF(k.jawatan_ttd, ''), s.jawatan, '') AS jawatan
+     FROM ketua_jabatan k JOIN staff s ON LOWER(s.email) = LOWER(k.email)
+     WHERE s.nyahaktif_at IS NULL ORDER BY s.nama`);
+  return rows;
+}
 // Medan tambahan tempahan (bilik) untuk dipaparkan; nama pegawai teknikal diambil dari jadual staf
 const TP_DETAIL_COLS = `t.mod_program, t.peralatan, t.peralatan_lain, t.perlu_teknikal, t.bantuan_teknikal, t.pegawai_teknikal, t.ruj_memo,
   t.sebab_batal, t.dibatalkan_oleh,
-  (SELECT s2.nama FROM staff s2 WHERE LOWER(s2.email) = LOWER(t.pegawai_teknikal)) AS pegawai_teknikal_nama`;
+  (SELECT s2.nama FROM staff s2 WHERE LOWER(s2.email) = LOWER(t.pegawai_teknikal)) AS pegawai_teknikal_nama,
+  t.penandatangan, (SELECT s3.nama FROM staff s3 WHERE LOWER(s3.email) = LOWER(t.penandatangan)) AS penandatangan_nama`;
 function tpDetail(r) {
   let alat = [];
   try { alat = JSON.parse(r.peralatan || '[]'); } catch (e) {}
@@ -813,9 +838,17 @@ async function sendTeknikalMemo(kind, tempahanId, opts = {}) {
     `SELECT s.nama, s.jawatan, s.email FROM ketua_sektor k JOIN staff s ON LOWER(s.email) = LOWER(k.email)
      WHERE k.sektor = $1 AND s.nyahaktif_at IS NULL ORDER BY s.nama`, [peg.sektor || '']);
   const ketua = kRows.map(k => ({ ...k, sektor: peg.sektor }));
+  // Penandatangan: ketua jabatan yang dipilih pemohon (jawatan tandatangan daripada tetapan admin)
+  let penandatangan = null;
+  if (t.penandatangan) {
+    const { rows: tt } = await pool.query(
+      `SELECT s.nama, s.email, COALESCE(NULLIF(k.jawatan_ttd, ''), s.jawatan, '') AS jawatan
+       FROM staff s LEFT JOIN ketua_jabatan k ON LOWER(k.email) = LOWER(s.email) WHERE LOWER(s.email) = LOWER($1)`, [t.penandatangan]);
+    penandatangan = tt[0] || null;
+  }
   let alat = [];
   try { alat = JSON.parse(t.peralatan || '[]'); } catch (e) {}
-  const memo = buildMemo(kind, { t: { ...t, peralatan: alat }, aset: { nama: t.aset_nama }, pegawai: peg, pemohon: pem, ketua },
+  const memo = buildMemo(kind, { t: { ...t, peralatan: alat }, aset: { nama: t.aset_nama }, pegawai: peg, pemohon: pem, ketua, penandatangan },
     { sebabBatal, logoPath: MEMO_LOGO_PATH });
   if (opts.pdfOnly) return { ok: true, filename: memo.filename, pdf: await memo.pdf() };
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
@@ -831,7 +864,7 @@ async function sendTeknikalMemo(kind, tempahanId, opts = {}) {
   }
   try {
     // Salinan: ketua sektor pegawai + pemohon (tanpa pendua, tanpa alamat ujian)
-    const cc = [...new Set([...ketua.map(k => k.email), pem.email].filter(Boolean).map(x => x.toLowerCase()))]
+    const cc = [...new Set([...ketua.map(k => k.email), pem.email, penandatangan && penandatangan.email].filter(Boolean).map(x => x.toLowerCase()))]
       .filter(x => x !== to && !/\.(test|demo)$/i.test(x));
     // Memo rasmi sebagai lampiran PDF; badan e-mel ialah nota ringkas
     const pdf = await memo.pdf();
@@ -1834,6 +1867,12 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
+      // GET /api/tempahan/ketua-jabatan — senarai penandatangan memo untuk borang
+      if (url.pathname === '/api/tempahan/ketua-jabatan' && req.method === 'GET') {
+        sendJSON(res, 200, await listKetuaJabatan());
+        return;
+      }
+
       // GET /api/tempahan/penggunaan-bilik — pemakluman umum: bilik yang digunakan dari sekarang hingga 3 hari ke hadapan
       if (url.pathname === '/api/tempahan/penggunaan-bilik' && req.method === 'GET') {
         const now = mytNowDt();
@@ -1897,10 +1936,10 @@ const server = http.createServer(async (req, res) => {
         const d = v.data;
         await pool.query(
           `INSERT INTO tempahan (id, aset_id, email, nama, sektor, mula, tamat, tujuan, destinasi, penumpang, catatan, status, created_at,
-                                 mod_program, peralatan, peralatan_lain, perlu_teknikal, bantuan_teknikal, pegawai_teknikal, ruj_memo)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'aktif',$12,$13,$14,$15,$16,$17,$18,$19)`,
+                                 mod_program, peralatan, peralatan_lain, perlu_teknikal, bantuan_teknikal, pegawai_teknikal, ruj_memo, penandatangan)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'aktif',$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
           [id, d.aset_id, email, st[0].nama, st[0].sektor, d.mula, d.tamat, d.tujuan, d.destinasi, d.penumpang, d.catatan, new Date().toISOString(),
-           d.mod_program, JSON.stringify(d.peralatan), d.peralatan_lain, d.perlu_teknikal, d.bantuan_teknikal, d.pegawai_teknikal, d.ruj_memo]
+           d.mod_program, JSON.stringify(d.peralatan), d.peralatan_lain, d.perlu_teknikal, d.bantuan_teknikal, d.pegawai_teknikal, d.ruj_memo, d.penandatangan]
         );
         // Semakan semula selepas simpan: jika dua orang menempah serentak (bilik atau pegawai teknikal), yang terkemudian ditarik balik
         if (d.pegawai_teknikal && (await findTeknikalClashes(d.pegawai_teknikal, d.mula, d.tamat, id)).length) {
@@ -1946,17 +1985,17 @@ const server = http.createServer(async (req, res) => {
         await pool.query(
           `UPDATE tempahan SET aset_id=$1, mula=$2, tamat=$3, tujuan=$4, destinasi=$5, penumpang=$6, catatan=$7,
              updated_at=$8, peringatan_at=CASE WHEN mula <> $2 THEN NULL ELSE peringatan_at END, peringatan_pagi_at=CASE WHEN mula <> $2 THEN NULL ELSE peringatan_pagi_at END,
-             mod_program=$10, peralatan=$11, peralatan_lain=$12, perlu_teknikal=$13, bantuan_teknikal=$14, pegawai_teknikal=$15, ruj_memo=$16
+             mod_program=$10, peralatan=$11, peralatan_lain=$12, perlu_teknikal=$13, bantuan_teknikal=$14, pegawai_teknikal=$15, ruj_memo=$16, penandatangan=$17
            WHERE id=$9`,
           [d.aset_id, d.mula, d.tamat, d.tujuan, d.destinasi, d.penumpang, d.catatan, new Date().toISOString(), id,
-           d.mod_program, JSON.stringify(d.peralatan), d.peralatan_lain, d.perlu_teknikal, d.bantuan_teknikal, d.pegawai_teknikal, d.ruj_memo]
+           d.mod_program, JSON.stringify(d.peralatan), d.peralatan_lain, d.perlu_teknikal, d.bantuan_teknikal, d.pegawai_teknikal, d.ruj_memo, d.penandatangan]
         );
         const oldPeg = (cur.pegawai_teknikal || '').toLowerCase();
         const newPeg = d.pegawai_teknikal || '';
         const butiranBerubah = d.mula !== cur.mula || d.tamat !== cur.tamat || d.aset_id !== cur.aset_id || d.tujuan !== cur.tujuan
           || (d.bantuan_teknikal || '') !== (cur.bantuan_teknikal || '') || JSON.stringify(d.peralatan) !== (cur.peralatan || '[]')
           || (d.peralatan_lain || '') !== (cur.peralatan_lain || '') || d.mod_program !== cur.mod_program || d.penumpang !== cur.penumpang
-          || (d.ruj_memo || '') !== (cur.ruj_memo || '');
+          || (d.ruj_memo || '') !== (cur.ruj_memo || '') || (d.penandatangan || '') !== (cur.penandatangan || '');
         if (newPeg && newPeg !== oldPeg) {
           await notifyTeknikal(newPeg, { id, ...d }, v.aset.nama);
           memoLater('lantik', id);
@@ -2533,6 +2572,39 @@ const server = http.createServer(async (req, res) => {
         const { rowCount } = await pool.query('DELETE FROM ketua_sektor WHERE sektor = $1 AND LOWER(email) = $2', [sektor, em]);
         if (!rowCount) { sendJSON(res, 404, { error: 'Tiada dalam senarai.' }); return; }
         await logAudit('ketua_sektor', `Admin membuang ${em} daripada ketua sektor ${sektor} untuk e-Tempahan`);
+        sendJSON(res, 200, { ok: true });
+        return;
+      }
+
+      // ── Ketua Jabatan (penandatangan memo Pasukan Teknikal) ──
+      if (url.pathname === '/api/admin/ketua-jabatan' && req.method === 'GET') {
+        const { rows } = await pool.query(
+          `SELECT LOWER(k.email) AS email, k.jawatan_ttd, s.nama, s.jawatan, s.sektor, s.nyahaktif_at FROM ketua_jabatan k
+           LEFT JOIN staff s ON LOWER(s.email) = LOWER(k.email) ORDER BY s.nama`);
+        sendJSON(res, 200, rows);
+        return;
+      }
+      // POST { email, jawatan_ttd } — tambah / kemas kini penandatangan
+      if (url.pathname === '/api/admin/ketua-jabatan' && req.method === 'POST') {
+        const em = String(bodyForWrite.email || '').trim().toLowerCase();
+        const jaw = String(bodyForWrite.jawatan_ttd || '').replace(/\s+/g, ' ').trim();
+        if (jaw.length > 120) { sendJSON(res, 400, { error: 'Jawatan terlalu panjang (maksimum 120 aksara).' }); return; }
+        if (jaw && !/^[\p{L}\p{N} .,\/()\-&']+$/u.test(jaw)) { sendJSON(res, 400, { error: 'Jawatan mengandungi aksara yang tidak sah.' }); return; }
+        const { rows } = await pool.query('SELECT nama FROM staff WHERE LOWER(email) = $1 AND nyahaktif_at IS NULL', [em]);
+        if (!em || !rows[0]) { sendJSON(res, 400, { error: 'Staf tidak dijumpai atau tidak aktif.' }); return; }
+        await pool.query(`INSERT INTO ketua_jabatan (email, jawatan_ttd, updated_at) VALUES ($1, $2, $3)
+          ON CONFLICT (email) DO UPDATE SET jawatan_ttd = EXCLUDED.jawatan_ttd, updated_at = EXCLUDED.updated_at`,
+          [em, jaw, new Date().toISOString()]);
+        await logAudit('ketua_jabatan', `Admin menetapkan ${rows[0].nama} (${em}) sebagai penandatangan memo e-Tempahan${jaw ? ` (${jaw})` : ''}`);
+        sendJSON(res, 201, { ok: true });
+        return;
+      }
+      const kjDel = url.pathname.match(/^\/api\/admin\/ketua-jabatan\/([^/]+)$/);
+      if (kjDel && req.method === 'DELETE') {
+        const em = decodeURIComponent(kjDel[1]).toLowerCase();
+        const { rowCount } = await pool.query('DELETE FROM ketua_jabatan WHERE LOWER(email) = $1', [em]);
+        if (!rowCount) { sendJSON(res, 404, { error: 'Tiada dalam senarai.' }); return; }
+        await logAudit('ketua_jabatan', `Admin membuang ${em} daripada senarai penandatangan memo e-Tempahan`);
         sendJSON(res, 200, { ok: true });
         return;
       }
