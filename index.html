@@ -1739,6 +1739,43 @@
     .tp-tugasan-when { color:#b45309; font-weight:600; }
     .tp-badge-today { background:#fde68a; color:#92400e; }
     .tp-batal-opts { display:flex; flex-direction:column; gap:2px; }
+    /* Sorotan sementara apabila dibuka daripada notifikasi */
+    .sorot-notif { animation: sorotNotif 2.4s ease-out 1; border-radius:12px; }
+    @keyframes sorotNotif { 0%, 40% { box-shadow:0 0 0 4px rgba(250,204,21,0.9); } 100% { box-shadow:0 0 0 0 rgba(250,204,21,0); } }
+    /* Pemilih jenis tempahan */
+    .tp-jenis-pilih { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:0 0 1rem; }
+    .tp-jenis-kad { position:relative; display:flex; gap:12px; align-items:center; text-align:left; padding:14px 16px; border-radius:16px;
+      border:2px solid var(--border-color); background:var(--bg-card); cursor:pointer; font-family:inherit; color:var(--text-main); transition:border-color .15s, box-shadow .15s, transform .15s; }
+    .tp-jenis-kad:hover:not(.tutup) { transform:translateY(-1px); box-shadow:0 6px 18px rgba(15,23,42,0.08); }
+    .tp-jenis-kad .tp-jk-ic { width:46px; height:46px; border-radius:14px; display:flex; align-items:center; justify-content:center; font-size:1.2rem; flex-shrink:0;
+      background:color-mix(in srgb, var(--primary-blue) 12%, transparent); color:var(--primary-blue); }
+    .tp-jenis-kad b { display:block; font-size:1rem; font-family:'Outfit',sans-serif; }
+    .tp-jenis-kad small { display:block; font-size:0.74rem; color:var(--text-muted); line-height:1.35; margin-top:1px; }
+    .tp-jenis-kad .tp-jk-status { display:inline-flex; align-items:center; gap:4px; margin-top:5px; font-size:0.68rem; font-weight:800; padding:2px 8px; border-radius:99px; }
+    .tp-jk-buka { background:#dcfce7; color:#166534; }
+    .tp-jk-kunci { background:#f1f5f9; color:#64748b; }
+    .tp-jenis-kad.aktif { border-color:var(--primary-blue); box-shadow:0 0 0 3px color-mix(in srgb, var(--primary-blue) 18%, transparent); }
+    .tp-jenis-kad.aktif .tp-jk-ic { background:var(--primary-blue); color:#fff; }
+    .tp-jenis-kad .tp-jk-tick { position:absolute; top:10px; right:12px; color:var(--primary-blue); font-size:1rem; display:none; }
+    .tp-jenis-kad.aktif .tp-jk-tick { display:block; }
+    .tp-jenis-kad.tutup { cursor:not-allowed; opacity:0.6; background:repeating-linear-gradient(135deg, var(--bg-card), var(--bg-card) 10px, rgba(148,163,184,0.06) 10px, rgba(148,163,184,0.06) 20px); }
+    .tp-jenis-kad.tutup .tp-jk-ic { background:#e2e8f0; color:#94a3b8; }
+    .tp-jenis-btns { display:flex; gap:6px; flex-wrap:wrap; }
+    .tp-jenis-btn { display:inline-flex; align-items:center; gap:7px; padding:8px 14px; border-radius:12px; border:1.5px solid var(--border-color); background:var(--bg-card);
+      color:var(--text-main); font-weight:700; font-size:0.84rem; cursor:pointer; font-family:inherit; }
+    .tp-jenis-btn.aktif { border-color:var(--primary-blue); background:var(--primary-blue); color:#fff; }
+    .tp-jenis-btn.tutup { opacity:0.55; cursor:not-allowed; }
+    .tp-jenis-btn small { font-size:0.66rem; font-weight:700; opacity:0.8; }
+    @media (max-width: 640px) {
+      .tp-jenis-pilih { gap:6px; }
+      .tp-jenis-kad { flex-direction:column; align-items:center; text-align:center; gap:6px; padding:10px 6px; }
+      .tp-jenis-kad small:not(.tp-jk-status) { display:none; }
+      .tp-jenis-kad .tp-jk-ic { width:38px; height:38px; font-size:1rem; }
+      .tp-jenis-kad b { font-size:0.85rem; }
+      .tp-jenis-kad .tp-jk-tick { top:6px; right:6px; font-size:0.85rem; }
+      .tp-jenis-kad .tp-jk-penuh { display:none; }
+      .tp-jenis-kad .tp-jk-status { white-space:nowrap; }
+    }
     .tp-ahli-list { display:flex; flex-direction:column; gap:6px; }
     .tp-ahli-row { display:flex; gap:6px; align-items:center; }
     .tp-ahli-row .form-select { flex:1; min-width:0; padding-left:14px; }
@@ -3753,14 +3790,14 @@
         <div class="tp-hero">
           <div class="tp-hero-top">
             <div class="tp-hero-title">
-              <span class="tp-hero-icon"><i class="fa-solid fa-door-open"></i></span>
+              <span class="tp-hero-icon" id="tp-hero-icon"><i class="fa-solid fa-door-open"></i></span>
               <div>
-                <h2>e-Tempahan Bilik</h2>
+                <h2 id="tp-hero-title">e-Tempahan · Bilik</h2>
                 <p id="tp-intro">Tempah bilik PPD dan mohon sokongan Pasukan Teknikal. Disahkan serta-merta jika slot masih kosong.</p>
                 <p class="tp-soon-note" id="tp-soon-note" style="display:none;"><i class="fa-solid fa-hourglass-half"></i> Tempahan kenderaan dan bot akan dibuka pada 2027.</p>
               </div>
             </div>
-            <button type="button" class="tp-cta" onclick="tpOpenForm()"><i class="fa-solid fa-plus"></i> Tempahan Baharu</button>
+            <button type="button" class="tp-cta" onclick="tpOpenForm()"><i class="fa-solid fa-plus"></i> <span id="tp-cta-label">Tempah Bilik</span></button>
           </div>
           <div class="tp-ejen">
             <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
@@ -3772,6 +3809,9 @@
           </div>
           <div class="tp-hero-meta"><i class="fa-regular fa-clock"></i> Waktu tempahan 7:30 pagi – 5:00 petang (Isnin–Jumaat) · bilik disekat 30 minit sebelum & 15 minit selepas program</div>
         </div>
+
+        <!-- Pemilih jenis tempahan -->
+        <div class="tp-jenis-pilih" id="tp-jenis-pilih" role="radiogroup" aria-label="Jenis tempahan"></div>
 
         <!-- Tab dalaman -->
         <div class="tp-tabs" role="tablist" aria-label="Bahagian e-Tempahan">
@@ -3858,9 +3898,10 @@
             <label for="tp-f-untuk" class="tp-label"><i class="fa-solid fa-user-shield"></i> Tempah bagi pihak staf <span class="req-star">*</span></label>
             <select id="tp-f-untuk" class="form-select" style="padding-left:14px;" onchange="tpSetBagiPihak(this.value)"></select>
           </div>
-          <div data-step="1">
-            <label for="tp-f-jenis" class="tp-label">Jenis</label>
-            <select id="tp-f-jenis" class="form-select" onchange="tpFillAsetOptions();tpRefreshPegawai()" required>
+          <!-- Jenis tempahan dipilih melalui kad di halaman e-Tempahan (medan tersembunyi untuk logik borang) -->
+          <div class="tp-span-2" data-step="1" style="display:none;">
+            <label for="tp-f-jenis" class="tp-sr">Jenis</label>
+            <select id="tp-f-jenis" class="form-select tp-sr" onchange="tpFillAsetOptions();tpRefreshPegawai()" required>
               <option value="kenderaan">Kenderaan</option>
               <option value="bot">Bot</option>
               <option value="bilik">Bilik</option>
@@ -7607,6 +7648,8 @@
         if (typeof tpLoadTugasanSaya === 'function') { tpLoadTugasanSaya(); tpLoadPenggunaanBilik(); }
         switchTab('utama');
         initPushNotifications();
+        // Dibuka daripada notifikasi: terus ke maklumat berkenaan
+        if (new URLSearchParams(location.search).get('buka')) setTimeout(() => bukaDariNotifikasi(location.search), 400);
       } else {
         // Not identified yet — show sector selection first
         authPanel.style.display = 'flex';
@@ -8743,6 +8786,7 @@
 
         }
 
+        div.dataset.tarikh = checkDateString;
         div.onclick = () => {
           document.querySelectorAll('.calendar-day').forEach(el => el.classList.remove('selected'));
           div.classList.add('selected');
@@ -9548,7 +9592,7 @@
       const isOwner = currentUserSession && n.created_by === currentUserSession.email;
       const canDelete = isOwner || !!adminToken;
       const displayName = (n.nama && n.nama !== 'undefined' && n.nama !== 'null') ? escHtml(n.nama) : escHtml(n.created_by.split('@')[0]);
-      return `<div class="notice-card">
+      return `<div class="notice-card" data-notis-id="${escHtml(n.id)}">
         <div class="notice-card-head">
           <div class="notice-card-icon"><i class="fa-solid fa-bullhorn"></i></div>
           <div class="notice-card-tajuk">${escHtml(n.tajuk)}</div>

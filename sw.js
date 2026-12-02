@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ppd-dalat-v25';
+const CACHE_NAME = 'ppd-dalat-v26';
 
 const APP_SHELL = [
   './',
@@ -57,7 +57,11 @@ self.addEventListener('notificationclick', (event) => {
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
       const existing = list.find(c => c.url.includes(self.location.origin));
-      if (existing) return existing.focus();
+      if (existing) {
+        // e-Gerak sudah dibuka: bawa ke hadapan dan terus ke maklumat berkenaan (tanpa muat semula)
+        existing.postMessage({ type: 'buka-notifikasi', url: targetUrl });
+        return existing.focus();
+      }
       return clients.openWindow(targetUrl);
     })
   );

@@ -410,6 +410,7 @@ async function initDb() {
   await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS peringatan_sahkan_at TEXT`);
   await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS siri_id TEXT`);
   await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS dibuat_oleh TEXT`);
+  await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS umum_push_at TEXT`);
   // Ahli tambahan Pasukan Teknikal (ketua kekal dalam tempahan.pegawai_teknikal)
   await pool.query(`CREATE TABLE IF NOT EXISTS tempahan_ahli (
     tempahan_id TEXT NOT NULL, email TEXT NOT NULL, dilantik_at TEXT, disahkan_at TEXT, memo_dihantar_at TEXT,
@@ -724,7 +725,17 @@ const msToDt = ms => new Date(ms).toISOString().slice(0, 16);
 const mytNowDt = () => msToDt(Date.now() + 8 * 3600000);
 const isValidDt = s => typeof s === 'string' && DT_RE.test(s) && !isNaN(dtToMs(s));
 
+// Pautan terus bagi notifikasi peribadi, berdasarkan tag (tugasan teknikal → kad tugasan; tempahan → Tempahan Saya)
+function urlDariTag(tag) {
+  // ID tempahan tiada sengkang; tag boleh berakhir dengan e-mel (cth. disahkan-<id>-<emel>)
+  const m = String(tag || '').match(/^(sahkan-pemohon|tugasan-pagi|teknikal|sahkan|ganti|disahkan|tempahan|bilik)-([^-]+)/);
+  if (!m) return '/';
+  const id = encodeURIComponent(m[2]);
+  if (['teknikal', 'sahkan', 'tugasan-pagi', 'ganti'].includes(m[1])) return `/?buka=tugasan&id=${id}`;
+  return `/?buka=tempahan&pane=saya&id=${id}`;
+}
 async function sendPushToEmail(email, payload) {
+  if (!payload.data || !payload.data.url) payload = { ...payload, data: { ...(payload.data || {}), url: urlDariTag(payload.tag) } };
   const { rows } = await pool.query('SELECT endpoint, subscription FROM push_subscriptions WHERE email = $1', [email]);
   for (const row of rows) {
     try {
@@ -1698,12 +1709,67 @@ function scheduleAutoFillPejabat() {
   console.log(`[auto-pejabat] Isian seterusnya dalam ${Math.round(msUntilNext / 3600000)} jam.`);
 }
 
+// Hantar notifikasi kepada semua: 1–3 item dihantar satu demi satu; lebih daripada 3 digabung menjadi satu ringkasan
+const HAD_RINGKASAN = 3;
+async function hantarDenganRingkasan(items, { tajukSatu, tajukBanyak, tag, urlRingkasan }) {
+  if (!items.length) return;
+  const asas = { icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url: urlRingkasan || '/' } };
+  if (items.length <= HAD_RINGKASAN) {
+    for (const it of items) {
+      await sendPushToAll({ ...asas, data: { url: it.url || asas.data.url }, title: it.tajuk || tajukSatu, body: it.teks, tag: `${tag}-${it.id}` })
+        .catch(e => console.error(`[push-${tag}]`, e.message));
+    }
+    return;
+  }
+  const tunjuk = items.slice(0, HAD_RINGKASAN).map(it => it.pendek || it.teks);
+  const baki = items.length - tunjuk.length;
+  await sendPushToAll({
+    ...asas,
+    title: tajukBanyak(items.length),
+    body: `${tunjuk.join('; ')}${baki ? ` dan ${baki} lagi. Buka e-Gerak untuk butiran.` : ''}`,
+    tag: `${tag}-ringkasan-${Date.now()}`,
+  }).catch(e => console.error(`[push-${tag}]`, e.message));
+  console.log(`[push-${tag}] ${items.length} notifikasi digabung menjadi satu ringkasan`);
+}
+
+// Pada hari program (dari 7:00 pagi): maklumkan semua pengguna bilik yang digunakan (sekali bagi setiap tempahan)
+async function notifikasiPenggunaanBilik() {
+  try {
+    const now = mytNowDt();
+    if (now.slice(11, 13) < '07') return;
+    const today = now.slice(0, 10);
+    const { rows } = await pool.query(
+      `SELECT t.id, t.mula, t.tamat, t.tujuan, t.sektor, a.nama AS aset_nama FROM tempahan t JOIN aset a ON a.id = t.aset_id
+       WHERE t.status = 'aktif' AND a.jenis = 'bilik' AND t.umum_push_at IS NULL
+         AND t.mula >= $1 AND t.mula < $2 AND t.tamat > $3 ORDER BY t.mula`,
+      [today + 'T00:00', addDaysStr(today, 1) + 'T00:00', now]);
+    if (!rows.length) return;
+    await pool.query('UPDATE tempahan SET umum_push_at = $1 WHERE id = ANY($2::text[])', [new Date().toISOString(), rows.map(t => t.id)]);
+    await hantarDenganRingkasan(rows.map(t => ({
+      id: t.id,
+      tajuk: `Hari ini: ${t.aset_nama} digunakan`,
+      teks: `${t.mula.slice(11)}–${t.tamat.slice(11)} · ${t.tujuan}${t.sektor ? ` (${t.sektor})` : ''}`,
+      pendek: `${t.aset_nama} ${t.mula.slice(11)}–${t.tamat.slice(11)} (${t.tujuan})`,
+      url: `/?buka=tempahan&pane=tempah&tarikh=${today}`,
+    })), {
+      tajukBanyak: n => `Hari ini ${n} tempahan bilik`,
+      tag: 'bilik',
+      urlRingkasan: `/?buka=tempahan&pane=tempah&tarikh=${today}`,
+    });
+  } catch (err) {
+    console.error('[push-bilik] Ralat:', err.message);
+  }
+}
+
 async function checkScheduledPush() {
   try {
     const now = Date.now();
     const today = getMalaysiaDateStr();
     const myt = new Date(now + 8 * 60 * 60 * 1000);
     const nowMinutes = myt.getUTCHours() * 60 + myt.getUTCMinutes();
+
+    // "Berada di Pejabat" (automatik atau manual) bukan pergerakan: tidak dinotifikasi
+    await pool.query(`UPDATE movements SET push_sent_at = $1 WHERE push_sent_at IS NULL AND tujuan = $2`, [new Date().toISOString(), PEJABAT]);
 
     // Ambil semua pergerakan yang belum dinotifikasi:
     // - Ada masa: hanya hari ini
@@ -1722,9 +1788,9 @@ async function checkScheduledPush() {
       const masaMin = parseMasaToMinutes(row.masa);
 
       if (masaMin !== null) {
-        // Ada masa: hantar 30 minit sebelum, pada hari pergerakan sahaja
+        // Ada masa: hantar 5 minit sebelum, pada hari pergerakan sahaja
         if (row.tarikh !== today) return false;
-        return nowMinutes >= masaMin - 30;
+        return nowMinutes >= masaMin - 5;
       } else {
         // Tiada masa: hantar 5 minit selepas rekod dicipta
         if (!row.created_at) return true; // rekod lama tanpa created_at — hantar segera
@@ -1741,18 +1807,25 @@ async function checkScheduledPush() {
     );
     console.log(`[push-scheduler] Menghantar ${ids.length} notifikasi`);
 
-    for (const row of toNotify) {
-      const masaStr = row.masa ? ` pukul ${row.masa}` : '';
-      const tarikhStr = row.tarikh !== today ? ` (${row.tarikh})` : '';
-      await sendPushToAll({
-        title: `e-Gerak PPD Dalat`,
-        body: `${row.nama}${tarikhStr}${masaStr}: ${row.destinasi} — ${row.tujuan}`,
-        icon: '/icons/icon-192.png',
-        badge: '/icons/icon-192.png',
-        tag: `sched-${row.id}`,
-        data: { url: '/' }
-      }).catch(e => console.error('[push-scheduler]', e.message));
+    // Pergerakan berbilang hari oleh pegawai yang sama (tujuan & destinasi sama) digabung menjadi satu baris
+    const kumpulan = new Map();
+    for (const row of toNotify.sort((x, y) => String(x.tarikh).localeCompare(String(y.tarikh)))) {
+      const key = `${normNama(row.nama)}|${row.destinasi}|${row.tujuan}|${row.masa || ''}`;
+      if (!kumpulan.has(key)) kumpulan.set(key, { ...row, tarikhAkhir: row.tarikh });
+      else kumpulan.get(key).tarikhAkhir = row.tarikh;
     }
+    const fmtTarikh = d => d.split('-').reverse().slice(0, 2).join('/');
+    const baris = [...kumpulan.values()].map(r => {
+      const tarikh = r.tarikhAkhir !== r.tarikh ? ` (${fmtTarikh(r.tarikh)}–${fmtTarikh(r.tarikhAkhir)})` : r.tarikh !== today ? ` (${fmtTarikh(r.tarikh)})` : '';
+      return { id: r.id, url: `/?buka=kalendar&tarikh=${r.tarikh}`, teks: `${r.nama}${tarikh}${r.masa ? ` pukul ${r.masa}` : ''}: ${r.destinasi} — ${r.tujuan}`,
+        pendek: `${r.nama} (${r.tujuan}, ${r.destinasi}${r.masa ? ', ' + String(r.masa).split('-')[0].trim() : ''}${tarikh})` };
+    });
+    await hantarDenganRingkasan(baris, {
+      tajukSatu: 'e-Gerak PPD Dalat',
+      tajukBanyak: n => `${n} pergerakan pegawai`,
+      tag: 'sched',
+      urlRingkasan: `/?buka=kalendar&tarikh=${today}`,
+    });
   } catch (err) {
     console.error('[push-scheduler] Error:', err.message);
   }
@@ -2398,7 +2471,7 @@ const server = http.createServer(async (req, res) => {
         const d = v.data;
         await pool.query(
           `UPDATE tempahan SET aset_id=$1, mula=$2, tamat=$3, tujuan=$4, destinasi=$5, penumpang=$6, catatan=$7,
-             updated_at=$8, peringatan_at=CASE WHEN mula <> $2 THEN NULL ELSE peringatan_at END, peringatan_pagi_at=CASE WHEN mula <> $2 THEN NULL ELSE peringatan_pagi_at END,
+             updated_at=$8, peringatan_at=CASE WHEN mula <> $2 THEN NULL ELSE peringatan_at END, peringatan_pagi_at=CASE WHEN mula <> $2 THEN NULL ELSE peringatan_pagi_at END, umum_push_at=CASE WHEN mula <> $2 THEN NULL ELSE umum_push_at END,
              mod_program=$10, peralatan=$11, peralatan_lain=$12, perlu_teknikal=$13, bantuan_teknikal=$14, pegawai_teknikal=$15, ruj_memo=$16, penandatangan=$17
            WHERE id=$9`,
           [d.aset_id, d.mula, d.tamat, d.tujuan, d.destinasi, d.penumpang, d.catatan, new Date().toISOString(), id,
@@ -3415,6 +3488,14 @@ const server = http.createServer(async (req, res) => {
         [id, tajuk.trim(), isi.trim(), email.trim().toLowerCase(), resolvedNama, resolvedSektor, created_at]
       );
       sendJSON(res, 201, { id, tajuk, isi, nama: resolvedNama, sektor: resolvedSektor, created_at });
+      // Notifikasi kepada semua pengguna sebaik pemakluman dibuat (sekali sahaja)
+      const ringkas = isi.trim().replace(/\s+/g, ' ');
+      sendPushToAll({
+        title: `Pemakluman: ${tajuk.trim()}`.slice(0, 120),
+        body: `${ringkas.length > 140 ? ringkas.slice(0, 137) + '…' : ringkas} — ${resolvedNama}${resolvedSektor ? ` (${resolvedSektor})` : ''}`,
+        icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+        tag: `notis-${id}`, data: { url: `/?buka=pemakluman&id=${encodeURIComponent(id)}` },
+      }).catch(e => console.error('[push-notis]', e.message));
       return;
     }
 
@@ -3742,9 +3823,12 @@ initDb()
       await ensureAutoFillCurrent().catch(e => console.error('[auto-pejabat]', e.message));
     })();
     scheduleAutoFillPejabat();
-    // Scheduled push: semak setiap 5 minit
+    // Scheduled push: semak setiap minit (notifikasi 5 minit sebelum pergerakan)
     checkScheduledPush();
-    setInterval(checkScheduledPush, 5 * 60 * 1000);
+    setInterval(checkScheduledPush, 60 * 1000);
+    // e-Tempahan: notifikasi penggunaan bilik kepada semua pengguna pada hari program
+    notifikasiPenggunaanBilik();
+    setInterval(notifikasiPenggunaanBilik, 5 * 60 * 1000);
     sendTempahanReminders();
     eskalasiKonflikTeknikal();
     setInterval(eskalasiKonflikTeknikal, 30 * 60 * 1000);

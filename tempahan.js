@@ -4,10 +4,12 @@
 'use strict';
 
 const TP_JENIS = {
-  kenderaan: { label: 'Kenderaan', icon: 'fa-van-shuttle' },
-  bot: { label: 'Bot', icon: 'fa-ship' },
-  bilik: { label: 'Bilik', icon: 'fa-door-open' },
+  kenderaan: { label: 'Kenderaan', icon: 'fa-van-shuttle', desc: 'Van dan pacuan 4 roda PPD' },
+  bot: { label: 'Bot', icon: 'fa-ship', desc: 'Bot PPD Dalat' },
+  bilik: { label: 'Bilik', icon: 'fa-door-open', desc: 'Bilik mesyuarat, dewan & studio' },
 };
+// Susunan paparan jenis tempahan
+const TP_JENIS_SUSUN = ['bilik', 'kenderaan', 'bot'];
 const TP_HARI = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
 const TP_KURANG_LABEL = { aset: 'aset', tarikh: 'tarikh', 'masa mula': 'masa mula', 'masa tamat': 'masa tamat', tujuan: 'tujuan' };
 
@@ -214,7 +216,7 @@ async function tpLoad() {
   document.getElementById('tp-content').style.display = open ? '' : 'none';
   if (!open) return;
   if (!tp.jenisDibuka.includes(tp.jenis)) tp.jenis = tp.jenisDibuka[0];
-  document.getElementById('tp-soon-note').style.display = tp.jenisDibuka.length < 3 ? '' : 'none';
+  document.getElementById('tp-soon-note').style.display = 'none'; // dipaparkan pada kad jenis tempahan
   if (!tp.week) tp.week = tpThisWeek();
   tpSetPane(tp.pane || 'tempah');
   const [aset, mine] = await Promise.all([tpApi('/aset'), tpApi('/tempahan/saya'), tpLoadPenutupan()]);
@@ -228,13 +230,44 @@ async function tpLoad() {
 async function tpLoadWeek() {
   const r = await tpApi(`/tempahan?from=${tp.week}&to=${tpAddDays(tp.week, 6)}`);
   tp.tempahan = r.ok ? r.data : [];
-  tpRenderTypes('tp-types', tp.jenis, 'tpSetJenis', tp.jenisDibuka);
+  document.getElementById('tp-types').style.display = 'none';
+  tpRenderJenisPilih();
   document.getElementById('tp-week-label').textContent = tpWeekLabel(tp.week, tp.jenis);
   tpRenderGrid('tp-grid', { aset: tp.aset, bookings: tp.tempahan, week: tp.week, jenis: tp.jenis, clickable: true });
   tpRenderDay();
 }
 
-function tpSetJenis(j) { tp.jenis = j; tpLoadWeek(); }
+function tpSetJenis(j) {
+  if (!(tp.jenisDibuka || []).includes(j)) { showToast(`Tempahan ${TP_JENIS[j].label.toLowerCase()} akan dibuka pada 2027.`, 'error'); return; }
+  tp.jenis = j;
+  tpLoadWeek();
+  if (typeof tpRenderRoomStatus === 'function') tpRenderRoomStatus();
+}
+// Kad pemilih jenis tempahan (yang belum dibuka dikunci)
+function tpRenderJenisPilih() {
+  const box = document.getElementById('tp-jenis-pilih');
+  if (!box) return;
+  const buka = tp.jenisDibuka || [];
+  box.innerHTML = TP_JENIS_SUSUN.map(k => {
+    const j = TP_JENIS[k];
+    const dibuka = buka.includes(k);
+    const aktif = dibuka && tp.jenis === k;
+    const n = (tp.aset || []).filter(a => a.jenis === k && a.status === 'aktif').length;
+    return `<button type="button" role="radio" aria-checked="${aktif}" aria-disabled="${!dibuka}" class="tp-jenis-kad ${aktif ? 'aktif' : ''} ${dibuka ? '' : 'tutup'}" onclick="tpSetJenis('${k}')">
+      <span class="tp-jk-ic"><i class="fa-solid ${dibuka ? j.icon : 'fa-lock'}"></i></span>
+      <span><b>${j.label}</b><small>${j.desc}</small>
+        <small class="tp-jk-status ${dibuka ? 'tp-jk-buka' : 'tp-jk-kunci'}">${dibuka ? `<i class="fa-solid fa-circle-check"></i> Dibuka<span class="tp-jk-penuh">${n ? ` · ${n} ${k === 'bilik' ? 'bilik' : 'unit'}` : ''}</span>` : '<i class="fa-solid fa-lock"></i> <span class="tp-jk-penuh">Akan dibuka </span>2027'}</small></span>
+      <i class="fa-solid fa-circle-check tp-jk-tick" aria-hidden="true"></i>
+    </button>`;
+  }).join('');
+  // Kepala halaman & butang mengikut jenis
+  const j = TP_JENIS[tp.jenis] || TP_JENIS.bilik;
+  const t = document.getElementById('tp-hero-title'); if (t) t.textContent = `e-Tempahan · ${j.label}`;
+  const ic = document.getElementById('tp-hero-icon'); if (ic) ic.innerHTML = `<i class="fa-solid ${j.icon}"></i>`;
+  const cta = document.getElementById('tp-cta-label'); if (cta) cta.textContent = `Tempah ${j.label}`;
+  // Kad status bilik hanya untuk jenis bilik
+  const st = document.getElementById('tp-bilik-status'); if (st) st.style.visibility = tp.jenis === 'bilik' ? '' : 'hidden';
+}
 function tpThisWeek() {
   const t = mytTodayStr(), dow = tpDow(t);
   return tpMonday(dow === 0 || dow === 6 ? tpAddDays(t, 2) : t);
@@ -264,7 +297,7 @@ function tpRenderMine() {
       t.siri_id ? 'Tempahan berulang' : ''].filter(Boolean).map(tpEsc).join(' · ');
     const sah = kind === 'akan' && t.perlu_teknikal && t.pegawai_teknikal ? ((t.ahli || []).length ? tpPasukanSah(t) : tpSahBadge(t)) : '';
     const konflikAhli = kind === 'akan' ? (t.ahli || []).filter(m => m.konflik_teks) : [];
-    return `<div class="tp-mine-item">
+    return `<div class="tp-mine-item" data-tempahan-id="${t.id}">
       <div class="tp-mine-main">
         <div class="tp-mine-title"><i class="fa-solid ${j.icon}"></i> ${tpEsc(t.aset_nama)} ${badge}</div>
         <div class="tp-mine-sub">${sub} ${sah}</div>${warn}
@@ -291,7 +324,15 @@ function tpFillAsetOptions(selectedId) {
   const open = tpOpenTypes();
   [...jenisSel.options].forEach(o => { o.hidden = !open.includes(o.value); o.disabled = !open.includes(o.value); });
   if (!open.includes(jenisSel.value)) jenisSel.value = open[0] || 'bilik';
-  jenisSel.closest('div').style.display = open.length > 1 ? '' : 'none';
+  // Butang ikon jenis tempahan (jenis yang belum dibuka dikunci)
+  const btns = document.getElementById('tp-f-jenis-btns');
+  if (btns) {
+    btns.innerHTML = TP_JENIS_SUSUN.map(k => {
+      const dibuka = open.includes(k), aktif = jenisSel.value === k;
+      return `<button type="button" role="radio" aria-checked="${aktif}" class="tp-jenis-btn ${aktif ? 'aktif' : ''} ${dibuka ? '' : 'tutup'}"
+        onclick="tpPilihJenisBorang('${k}')" ${tp.editingId && !aktif ? 'disabled' : ''}><i class="fa-solid ${dibuka ? TP_JENIS[k].icon : 'fa-lock'}"></i> ${TP_JENIS[k].label}${dibuka ? '' : ' <small>2027</small>'}</button>`;
+    }).join('');
+  }
   const jenis = jenisSel.value;
   const sel = document.getElementById('tp-f-aset');
   const list = tp.aset.filter(a => a.jenis === jenis && a.status === 'aktif');
@@ -422,6 +463,15 @@ function tpTambahAhli() {
   tpRenderAhli();
 }
 
+function tpPilihJenisBorang(k) {
+  if (!tpOpenTypes().includes(k)) { showToast(`Tempahan ${TP_JENIS[k].label.toLowerCase()} akan dibuka pada 2027.`, 'error'); return; }
+  const sel = document.getElementById('tp-f-jenis');
+  if (sel.value === k) return;
+  sel.value = k;
+  tpFillAsetOptions();
+  tpRefreshPegawai();
+}
+
 function tpSyncEndDate() {
   const s = document.getElementById('tp-f-tarikh-mula').value;
   const e = document.getElementById('tp-f-tarikh-tamat');
@@ -455,7 +505,8 @@ async function tpOpenForm(pre = {}, editingId = null) {
   }
   tp.editingId = editingId;
   document.getElementById('tp-form-title').innerHTML = editingId
-    ? '<i class="fa-solid fa-pen"></i> Ubah Tempahan' : '<i class="fa-solid fa-calendar-plus"></i> Tempahan Baharu';
+    ? '<i class="fa-solid fa-pen"></i> Ubah Tempahan'
+    : `<i class="fa-solid ${(TP_JENIS[pre.jenis || tp.jenis] || TP_JENIS.bilik).icon}"></i> Tempahan Baharu · ${(TP_JENIS[pre.jenis || tp.jenis] || TP_JENIS.bilik).label}`;
   const aset = tp.aset.find(a => a.id === pre.aset_id);
   document.getElementById('tp-f-jenis').value = (aset && aset.jenis) || pre.jenis || tp.jenis;
   tpFillAsetOptions(pre.aset_id);
@@ -499,7 +550,7 @@ async function tpOpenForm(pre = {}, editingId = null) {
   tpToggleTeknikal();
   document.getElementById('tp-form-overlay').style.display = 'flex';
   tpShowStep(1);
-  document.getElementById(pre.aset_id ? 'tp-f-masa-mula' : 'tp-f-jenis').focus();
+  document.getElementById(pre.aset_id ? 'tp-f-masa-mula' : 'tp-f-aset').focus();
 }
 function tpCloseForm() { document.getElementById('tp-form-overlay').style.display = 'none'; }
 
@@ -1558,7 +1609,7 @@ async function tpLoadTugasanSaya() {
     <p class="tp-tugasan-arahan"><i class="fa-solid fa-clipboard-check"></i> Tuan/puan dikehendaki membuat persediaan peralatan dan <strong>hadir 30 minit sebelum program bermula</strong>. Jika tidak dapat hadir, sila cari pengganti segera.</p>
     ${list.map(b => {
       const alat = tpAlat(b);
-      return `<div class="tp-tugasan-item">
+      return `<div class="tp-tugasan-item" data-tugasan-id="${b.id}">
         <div class="tp-tugasan-title"><span>${tpEsc(b.tujuan)}</span>${badge(b)}</div>
         <div class="tp-tugasan-when"><i class="fa-regular fa-clock"></i> ${tpEsc(tpRange(b.mula, b.tamat))} · ${tpEsc(b.aset_nama)}</div>
         ${row('Pemohon', `${tpEsc(b.pemohon_nama)}${b.pemohon_sektor ? ` (${tpEsc(b.pemohon_sektor)})` : ''}`)}
@@ -1942,4 +1993,74 @@ async function tpAdminBuangAhli(id, email, nama) {
   if (!r.ok) { showToast(r.data.error || 'Gagal mengeluarkan ahli.', 'error'); return; }
   showToast('Ahli dikeluarkan daripada pasukan.', 'success');
   await Promise.all([tpAdminLoadList(), tpAdminLoadTeknikal()]);
+}
+
+
+// ── Klik notifikasi: terus ke tab & maklumat berkenaan ─────────────────────
+// Format pautan: /?buka=kalendar&tarikh= | pemakluman&id= | tugasan&id= | tempahan&pane=tempah|saya&tarikh=&id=
+async function tungguElemen(fn, ms = 6000) {
+  const mula = Date.now();
+  while (Date.now() - mula < ms) {
+    const el = fn();
+    if (el) return el;
+    await new Promise(r => setTimeout(r, 150));
+  }
+  return null;
+}
+function sorot(el) {
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.remove('sorot-notif'); void el.offsetWidth; el.classList.add('sorot-notif');
+}
+async function bukaDariNotifikasi(search) {
+  if (!currentUserSession) return;
+  const q = new URLSearchParams(search || '');
+  const buka = q.get('buka'), id = q.get('id') || '', tarikh = q.get('tarikh') || '';
+  // Buang parameter daripada alamat supaya muat semula tidak mengulang tindakan
+  try { if (location.search) history.replaceState(null, '', location.pathname); } catch (e) {}
+  if (buka === 'kalendar') {
+    switchTab('kalendar');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(tarikh)) {
+      currentCalDate = new Date(tarikh + 'T00:00:00');
+      renderCalendar();
+      const hari = document.querySelector(`.calendar-day[data-tarikh="${tarikh}"]`);
+      if (hari) { document.querySelectorAll('.calendar-day').forEach(el => el.classList.remove('selected')); hari.classList.add('selected'); }
+      await updateSelectedDayEvents(tarikh);
+      sorot(document.getElementById('selected-day-list') && document.getElementById('selected-day-list').closest('div'));
+    }
+  } else if (buka === 'pemakluman') {
+    switchTab('utama');
+    await loadNotices();
+    let el = document.querySelector(`[data-notis-id="${CSS.escape(id)}"]`);
+    if (!el && typeof renderNotices === 'function') { renderNotices(true); el = document.querySelector(`[data-notis-id="${CSS.escape(id)}"]`); }
+    sorot(el);
+  } else if (buka === 'tugasan') {
+    switchTab('utama');
+    await tpLoadTugasanSaya();
+    const el = await tungguElemen(() => document.querySelector(`[data-tugasan-id="${CSS.escape(id)}"]`), 3000);
+    if (el) sorot(el);
+    else return bukaDariNotifikasi(`?buka=tempahan&pane=saya&id=${encodeURIComponent(id)}`); // bukan tugasan saya: lihat Tempahan Saya
+  } else if (buka === 'tempahan') {
+    switchTab('tempahan');
+    await tungguElemen(() => document.getElementById('tp-content').style.display !== 'none' && (tp.aset || []).length);
+    const pane = q.get('pane') === 'saya' ? 'saya' : 'tempah';
+    tpSetPane(pane);
+    if (pane === 'tempah' && /^\d{4}-\d{2}-\d{2}$/.test(tarikh)) {
+      tp.week = tpMonday(tarikh);
+      tp.hari = tarikh;
+      await tpLoadWeek();
+      sorot(document.getElementById(window.innerWidth <= 640 ? 'tp-day-view' : 'tp-grid'));
+    } else if (pane === 'saya') {
+      sorot(await tungguElemen(() => id && document.querySelector(`[data-tempahan-id="${CSS.escape(id)}"]`), 3000)
+        || document.getElementById('tp-mine'));
+    }
+  }
+}
+// Mesej daripada service worker apabila notifikasi diklik semasa e-Gerak sudah dibuka
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', e => {
+    if (e.data && e.data.type === 'buka-notifikasi') {
+      try { bukaDariNotifikasi(new URL(e.data.url, location.origin).search); } catch (err) {}
+    }
+  });
 }
