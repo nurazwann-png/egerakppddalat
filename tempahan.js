@@ -171,6 +171,7 @@ function tpRenderMine() {
       <div class="tp-mine-main">
         <div class="tp-mine-title"><i class="fa-solid ${j.icon}"></i> ${tpEsc(t.aset_nama)} ${badge}</div>
         <div class="tp-mine-sub">${sub}</div>${warn}
+        ${kind === 'batal' && t.sebab_batal ? `<div class="tp-sebab"><i class="fa-solid fa-ban"></i> Sebab: ${tpEsc(t.sebab_batal)}${t.dibatalkan_oleh === 'penyelaras' ? ' (oleh penyelaras)' : ''}</div>` : ''}
       </div>
       <div class="tp-mine-actions">${actions}</div>
     </div>`;
@@ -461,10 +462,11 @@ async function tpEditBooking(id) {
 }
 
 async function tpCancelBooking(id) {
-  const t = tp.mine.find(x => x.id === id);
+  const t = tp.mine.find(x => x.id === id) || tp.list.find(x => x.id === id);
   if (!t) return;
-  if (!(await tpAskToast(`Batalkan tempahan ${t.aset_nama} (${tpRange(t.mula, t.tamat)})?`, 'Ya, batalkan', 'Tidak'))) return;
-  const r = await tpApi(`/tempahan/${encodeURIComponent(id)}/batal`, { method: 'POST', body: {} });
+  const sebab = await tpAskSebabBatal(`${t.tujuan} — ${t.aset_nama || tpAsetName(tp.aset, t.aset_id)}, ${tpRange(t.mula, t.tamat)}`, !!t.pegawai_teknikal_nama || !!t.perlu_teknikal);
+  if (!sebab) return;
+  const r = await tpApi(`/tempahan/${encodeURIComponent(id)}/batal`, { method: 'POST', body: { sebab } });
   if (!r.ok) { showToast(r.data.error || 'Gagal membatalkan.', 'error'); return; }
   showToast('Tempahan dibatalkan.', 'success');
   tpLoad();
@@ -741,6 +743,7 @@ async function tpAdminExport() {
     'Tarikh mula': tpDate(b.mula.slice(0, 10)), 'Masa mula': b.mula.slice(11),
     'Tarikh tamat': tpDate(b.tamat.slice(0, 10)), 'Masa tamat': b.tamat.slice(11),
     Nama: b.nama, Sektor: b.sektor || '', Tujuan: b.tujuan, Destinasi: b.destinasi || '',
+    'Sebab batal': b.status === 'dibatalkan' ? `${b.sebab_batal || ''}${b.dibatalkan_oleh ? ` (${b.dibatalkan_oleh})` : ''}` : '',
     'Penumpang/Peserta': b.penumpang ?? '', Status: b.status === 'dibatalkan' ? 'Dibatalkan' : (b.tamat <= tpNowDt() ? 'Selesai' : 'Aktif'),
     'Ditempah pada': b.created_at ? new Date(Date.parse(b.created_at) + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ') : '',
   }));
@@ -959,8 +962,9 @@ async function tpAdminSetPegawai(id, sel) {
 async function tpAdminCancel(id) {
   const b = tp.admin.list.find(x => x.id === id);
   if (!b) return;
-  if (!(await tpAskToast(`Batalkan tempahan "${b.tujuan}" (${b.aset_nama}, ${tpRange(b.mula, b.tamat)}) oleh ${b.nama}? Pemohon dan pegawai teknikal akan dimaklumkan.`, 'Ya, batalkan', 'Tidak'))) return;
-  const r = await tpApi(`/admin/tempahan/${encodeURIComponent(id)}/batal`, { method: 'POST', admin: true, body: {} });
+  const sebab = await tpAskSebabBatal(`${b.tujuan} — ${b.aset_nama}, ${tpRange(b.mula, b.tamat)} (pemohon: ${b.nama}). Pemohon akan dimaklumkan.`, !!b.pegawai_teknikal);
+  if (!sebab) return;
+  const r = await tpApi(`/admin/tempahan/${encodeURIComponent(id)}/batal`, { method: 'POST', admin: true, body: { sebab } });
   if (!r.ok) { showToast(r.data.error || 'Gagal membatalkan.', 'error'); return; }
   showToast('Tempahan dibatalkan.', 'success');
   await Promise.all([tpAdminLoadList(), tpAdminLoadWeek(), tpAdminLoadTeknikal()]);
@@ -1121,4 +1125,34 @@ async function tpAdminMemoPdf(id, btn) {
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   } finally { btn.disabled = false; }
+}
+
+
+// ── Dialog batal tempahan dengan sebab ─────────────────────────────────────
+let tpBatalResolve = null;
+function tpAskSebabBatal(detail, adaTeknikal) {
+  document.getElementById('tp-batal-detail').textContent = detail;
+  document.querySelectorAll('input[name="tp-batal-sebab"]').forEach(r => { r.checked = false; r.onchange = tpBatalToggleLain; });
+  const lain = document.getElementById('tp-batal-lain');
+  lain.value = ''; lain.style.display = 'none';
+  document.getElementById('tp-batal-note').style.display = adaTeknikal ? '' : 'none';
+  document.getElementById('tp-batal-overlay').style.display = 'flex';
+  return new Promise(resolve => { tpBatalResolve = resolve; });
+}
+function tpBatalToggleLain() {
+  const lain = document.getElementById('tp-batal-lain');
+  const isLain = tpRadio('tp-batal-sebab') === 'lain';
+  lain.style.display = isLain ? '' : 'none';
+  if (isLain) lain.focus();
+}
+function tpBatalClose(value) {
+  document.getElementById('tp-batal-overlay').style.display = 'none';
+  if (tpBatalResolve) { const r = tpBatalResolve; tpBatalResolve = null; r(value); }
+}
+function tpBatalSubmit() {
+  const pilihan = tpRadio('tp-batal-sebab');
+  if (!pilihan) { showToast('Sila pilih sebab pembatalan.', 'error'); return; }
+  const sebab = pilihan === 'lain' ? document.getElementById('tp-batal-lain').value.trim() : pilihan;
+  if (!sebab) { showToast('Sila nyatakan sebab pembatalan.', 'error'); document.getElementById('tp-batal-lain').focus(); return; }
+  tpBatalClose(sebab);
 }

@@ -33,7 +33,7 @@ const as = who => ({
   book: b => call('POST', '/tempahan', { body: { email: who.email, ...b } }),
   semak: b => call('POST', '/tempahan/semak', { body: { email: who.email, ...b } }),
   patch: (id, b) => call('PATCH', `/tempahan/${id}?email=${encodeURIComponent(who.email)}`, { body: b }),
-  batal: id => call('POST', `/tempahan/${id}/batal?email=${encodeURIComponent(who.email)}`, { body: {} }),
+  batal: (id, sebab = 'Program tidak jadi dijalankan') => call('POST', `/tempahan/${id}/batal?email=${encodeURIComponent(who.email)}`, { body: { sebab } }),
   week: () => call('GET', `/tempahan?from=${D1}&to=${D2}&email=${encodeURIComponent(who.email)}`),
   mine: () => call('GET', `/tempahan/saya?email=${encodeURIComponent(who.email)}`),
 });
@@ -160,7 +160,7 @@ bilikTest('coordinator (admin) changes the officer only when free, and can cance
   const aRow = list.find(t => t.aset_id === bilikA.id && t.status === 'aktif');
   assert.equal((await call('PATCH', `/admin/tempahan/${aRow.id}/teknikal`, { headers: H, body: { pegawai_teknikal: '' } })).status, 200);
   assert.equal((await call('PATCH', `/admin/tempahan/${bRow.id}/teknikal`, { headers: H, body: { pegawai_teknikal: C.email } })).status, 200, 'now free');
-  assert.equal((await call('POST', `/admin/tempahan/${aRow.id}/batal`, { headers: H, body: {} })).status, 200);
+  assert.equal((await call('POST', `/admin/tempahan/${aRow.id}/batal`, { headers: H, body: { sebab: 'Program ditangguhkan' } })).status, 200);
   const { rows } = await pool.query('SELECT status FROM tempahan WHERE id = $1', [aRow.id]);
   assert.equal(rows[0].status, 'dibatalkan', 'cancelled, not deleted');
 });
@@ -318,4 +318,15 @@ bilikTest('admin can download the memo PDF of a booking', async () => {
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('content-type'), 'application/pdf');
   assert.equal(Buffer.from(await res.arrayBuffer()).slice(0, 5).toString(), '%PDF-');
+});
+
+bilikTest('cancelling needs a reason, which is stored and shown to the applicant', async () => {
+  const r = await as(B).book({ aset_id: bilikA.id, mula: `${D2}T14:00`, tamat: `${D2}T15:00`, tujuan: 'Program Batal', ...ROOM });
+  assert.equal(r.status, 201);
+  assert.equal((await as(B).batal(r.data.id, '')).status, 400, 'reason required');
+  assert.equal((await as(B).batal(r.data.id, 'Program tidak jadi dijalankan')).status, 200);
+  const mine = (await as(B).mine()).data.find(t => t.id === r.data.id);
+  assert.equal(mine.status, 'dibatalkan');
+  assert.equal(mine.sebab_batal, 'Program tidak jadi dijalankan');
+  assert.equal(mine.dibatalkan_oleh, 'pemohon');
 });

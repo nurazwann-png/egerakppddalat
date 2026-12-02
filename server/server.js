@@ -397,6 +397,9 @@ async function initDb() {
   await pool.query(`CREATE TABLE IF NOT EXISTS pasukan_teknikal (email TEXT PRIMARY KEY, created_at TEXT NOT NULL)`);
   await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS memo_dihantar_at TEXT`);
   await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS ruj_memo TEXT DEFAULT ''`);
+  // Sebab pembatalan (cth. program tidak jadi dijalankan) dan siapa yang membatalkan
+  await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS sebab_batal TEXT DEFAULT ''`);
+  await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS dibatalkan_oleh TEXT`);
   // Ketua sektor (penerima salinan memo Pasukan Teknikal), ditetapkan admin; boleh lebih seorang bagi setiap sektor
   await pool.query(`CREATE TABLE IF NOT EXISTS ketua_sektor (
     sektor TEXT NOT NULL, email TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (sektor, email))`);
@@ -649,6 +652,7 @@ async function checkTempahanAvailability(aset, data, excludeId) {
 }
 // Medan tambahan tempahan (bilik) untuk dipaparkan; nama pegawai teknikal diambil dari jadual staf
 const TP_DETAIL_COLS = `t.mod_program, t.peralatan, t.peralatan_lain, t.perlu_teknikal, t.bantuan_teknikal, t.pegawai_teknikal, t.ruj_memo,
+  t.sebab_batal, t.dibatalkan_oleh,
   (SELECT s2.nama FROM staff s2 WHERE LOWER(s2.email) = LOWER(t.pegawai_teknikal)) AS pegawai_teknikal_nama`;
 function tpDetail(r) {
   let alat = [];
@@ -705,12 +709,16 @@ async function sendTeknikalMemo(kind, tempahanId, opts = {}) {
       .filter(x => x !== to && !/\.(test|demo)$/i.test(x));
     // Memo rasmi sebagai lampiran PDF; badan e-mel ialah nota ringkas
     const pdf = await memo.pdf();
-    await emailTransporter.sendMail({
+    const info = await emailTransporter.sendMail({
       from: `"e-Gerak PPD Dalat" <${process.env.SMTP_USER}>`,
       to, cc: cc.length ? cc : undefined,
+      replyTo: pem.email || undefined,
       subject: memo.subject, html: memo.cover.html, text: memo.cover.text,
       attachments: [{ filename: memo.filename, content: pdf, contentType: 'application/pdf' }],
     });
+    // Respons sebenar pelayan e-mel (untuk diagnosis jika e-mel tidak sampai)
+    console.log(`[memo] SMTP: diterima=${(info.accepted || []).join(', ') || '-'} | ditolak=${(info.rejected || []).join(', ') || '-'} | ${String(info.response || '').slice(0, 160)} | id=${info.messageId || '-'}`);
+    if ((info.rejected || []).length) console.error(`[memo] Penerima ditolak oleh pelayan e-mel: ${info.rejected.join(', ')}`);
     if (kind !== 'batal') await pool.query('UPDATE tempahan SET memo_dihantar_at = $1 WHERE id = $2', [new Date().toISOString(), tempahanId]);
     console.log(`[memo] Dihantar: ${memo.subject} → ${to}${cc.length ? ` (s.k. ${cc.join(', ')})` : ''}`);
     return { ok: true, subject: memo.subject };
@@ -720,6 +728,16 @@ async function sendTeknikalMemo(kind, tempahanId, opts = {}) {
   }
 }
 const MEMO_LOGO_PATH = path.join(__dirname, '..', 'images', 'logo-memo.jpg');
+// Sebab pembatalan daripada pengguna: wajib, ringkas, teks biasa
+function readSebabBatal(body) {
+  const sebab = String((body && body.sebab) || '').replace(/\s+/g, ' ').trim();
+  if (!sebab) return { error: 'Sila nyatakan sebab pembatalan.' };
+  if (sebab.length > 200) return { error: 'Sebab pembatalan terlalu panjang (maksimum 200 aksara).' };
+  return { sebab };
+}
+// "Program tidak jadi dijalankan" → "program tidak jadi dijalankan" (untuk ayat memo)
+const sebabAyat = s => s.charAt(0).toLowerCase() + s.slice(1);
+
 // Hantar tanpa menunggu (ralat dilog sahaja)
 const memoLater = (...a) => { sendTeknikalMemo(...a).catch(e => console.error('[memo]', e.message)); };
 
@@ -1790,11 +1808,14 @@ const server = http.createServer(async (req, res) => {
         const cur = rows[0];
         if (!cur || cur.email !== email) { sendJSON(res, 404, { error: 'Tempahan tidak dijumpai.' }); return; }
         if (cur.status !== 'aktif' || cur.mula <= mytNowDt()) { sendJSON(res, 400, { error: 'Tempahan yang sudah bermula atau dibatalkan tidak boleh dibatalkan.' }); return; }
-        await pool.query(`UPDATE tempahan SET status = 'dibatalkan', dibatalkan_at = $1 WHERE id = $2`, [new Date().toISOString(), id]);
+        const sb = readSebabBatal(body);
+        if (sb.error) { sendJSON(res, 400, { error: sb.error }); return; }
+        await pool.query(`UPDATE tempahan SET status = 'dibatalkan', dibatalkan_at = $1, sebab_batal = $2, dibatalkan_oleh = 'pemohon' WHERE id = $3`,
+          [new Date().toISOString(), sb.sebab, id]);
         if (cur.pegawai_teknikal) {
           const { rows: a } = await pool.query('SELECT nama FROM aset WHERE id = $1', [cur.aset_id]);
-          await notifyTeknikal(cur.pegawai_teknikal, cur, a[0] ? a[0].nama : '', 'Program dibatalkan — tugasan teknikal dibatalkan');
-          memoLater('batal', id, { pegawai: cur.pegawai_teknikal, sebabBatal: 'program telah dibatalkan oleh pemohon' });
+          await notifyTeknikal(cur.pegawai_teknikal, cur, a[0] ? a[0].nama : '', `Program dibatalkan: ${sb.sebab}`);
+          memoLater('batal', id, { pegawai: cur.pegawai_teknikal, sebabBatal: `${sebabAyat(sb.sebab)} (dibatalkan oleh pemohon)` });
         }
         sendJSON(res, 200, { ok: true });
         return;
@@ -2410,13 +2431,16 @@ const server = http.createServer(async (req, res) => {
         const { rows } = await pool.query('SELECT t.*, a.nama AS aset_nama FROM tempahan t JOIN aset a ON a.id = t.aset_id WHERE t.id = $1', [id]);
         const cur = rows[0];
         if (!cur || cur.status !== 'aktif') { sendJSON(res, 404, { error: 'Tempahan aktif tidak dijumpai.' }); return; }
-        await pool.query(`UPDATE tempahan SET status = 'dibatalkan', dibatalkan_at = $1 WHERE id = $2`, [new Date().toISOString(), id]);
-        sendPushToEmail(cur.email, { title: 'e-Tempahan dibatalkan', body: `Tempahan ${cur.aset_nama} (${cur.mula.slice(0, 10)}) telah dibatalkan oleh penyelaras.`, tag: `tempahan-${id}` }).catch(() => {});
+        const sb = readSebabBatal(bodyForWrite);
+        if (sb.error) { sendJSON(res, 400, { error: sb.error }); return; }
+        await pool.query(`UPDATE tempahan SET status = 'dibatalkan', dibatalkan_at = $1, sebab_batal = $2, dibatalkan_oleh = 'penyelaras' WHERE id = $3`,
+          [new Date().toISOString(), sb.sebab, id]);
+        sendPushToEmail(cur.email, { title: 'e-Tempahan dibatalkan', body: `Tempahan ${cur.aset_nama} (${cur.mula.slice(0, 10)}) dibatalkan oleh penyelaras: ${sb.sebab}`, tag: `tempahan-${id}` }).catch(() => {});
         if (cur.pegawai_teknikal) {
-          await notifyTeknikal(cur.pegawai_teknikal, cur, cur.aset_nama, 'Program dibatalkan — tugasan teknikal dibatalkan');
-          memoLater('batal', id, { pegawai: cur.pegawai_teknikal, sebabBatal: 'program telah dibatalkan oleh penyelaras' });
+          await notifyTeknikal(cur.pegawai_teknikal, cur, cur.aset_nama, `Program dibatalkan: ${sb.sebab}`);
+          memoLater('batal', id, { pegawai: cur.pegawai_teknikal, sebabBatal: `${sebabAyat(sb.sebab)} (dibatalkan oleh penyelaras)` });
         }
-        await logAudit('batal_tempahan', `Admin membatalkan tempahan ${cur.aset_nama} oleh ${cur.nama} (${cur.mula.replace('T', ' ')}, "${cur.tujuan}")`);
+        await logAudit('batal_tempahan', `Admin membatalkan tempahan ${cur.aset_nama} oleh ${cur.nama} (${cur.mula.replace('T', ' ')}, "${cur.tujuan}") — sebab: ${sb.sebab}`);
         sendJSON(res, 200, { ok: true });
         return;
       }

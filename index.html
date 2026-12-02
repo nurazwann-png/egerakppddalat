@@ -1738,6 +1738,9 @@
     .tp-tugasan-title { font-weight:700; font-size:0.9rem; display:flex; justify-content:space-between; gap:8px; align-items:flex-start; }
     .tp-tugasan-when { color:#b45309; font-weight:600; }
     .tp-badge-today { background:#fde68a; color:#92400e; }
+    .tp-batal-opts { display:flex; flex-direction:column; gap:2px; }
+    .submit-btn.tp-btn-danger { background:#dc2626 !important; border-color:#dc2626 !important; }
+    .tp-sebab { font-size:0.75rem; color:#991b1b; margin-top:3px; }
     .tp-ketua-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:10px; }
     .tp-ketua { border:1px solid var(--border-color); border-radius:10px; padding:12px; background:var(--bg-card); display:flex; flex-direction:column; gap:8px; }
     .tp-ketua-head { font-weight:700; font-size:0.85rem; }
@@ -3660,6 +3663,33 @@
           <button type="submit" class="submit-btn" style="margin-top:0;width:auto;padding:10px 18px;"><i class="fa-solid fa-magnifying-glass"></i> Semak &amp; Teruskan</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- e-Tempahan: batal tempahan dengan sebab -->
+  <div id="tp-batal-overlay" class="tp-overlay" style="display:none;" onclick="if(event.target===this)tpBatalClose(null)">
+    <div class="tp-modal" role="dialog" aria-modal="true" aria-labelledby="tp-batal-title" style="max-width:480px;">
+      <div class="tp-modal-head">
+        <h3 id="tp-batal-title"><i class="fa-solid fa-ban"></i> Batal Tempahan</h3>
+        <button type="button" class="tp-close" onclick="tpBatalClose(null)" aria-label="Tutup">&times;</button>
+      </div>
+      <p class="tp-hint" id="tp-batal-detail" style="margin-top:0;"></p>
+      <fieldset class="tp-fieldset">
+        <legend class="tp-label">Sebab pembatalan <span class="req-star">*</span></legend>
+        <div class="tp-batal-opts">
+          <label class="tp-radio"><input type="radio" name="tp-batal-sebab" value="Program tidak jadi dijalankan"> Program tidak jadi dijalankan</label>
+          <label class="tp-radio"><input type="radio" name="tp-batal-sebab" value="Program ditangguhkan"> Program ditangguhkan</label>
+          <label class="tp-radio"><input type="radio" name="tp-batal-sebab" value="Program dipindahkan ke tempat lain"> Program dipindahkan ke tempat lain</label>
+          <label class="tp-radio"><input type="radio" name="tp-batal-sebab" value="lain"> Lain-lain</label>
+        </div>
+        <label for="tp-batal-lain" class="tp-sr">Nyatakan sebab lain</label>
+        <input id="tp-batal-lain" class="form-input" maxlength="200" placeholder="Nyatakan sebab" style="display:none;margin-top:8px;">
+      </fieldset>
+      <p class="field-note" id="tp-batal-note"><i class="fa-solid fa-circle-info"></i> Bilik akan dikosongkan. Jika ada pegawai Pasukan Teknikal, memo pembatalan (PDF) akan diemelkan kepadanya, dengan salinan kepada ketua sektornya.</p>
+      <div class="tp-modal-actions">
+        <button type="button" class="tp-btn tp-btn-outline" onclick="tpBatalClose(null)">Tidak</button>
+        <button type="button" class="submit-btn tp-btn-danger" style="margin-top:0;width:auto;padding:10px 18px;" onclick="tpBatalSubmit()"><i class="fa-solid fa-ban"></i> Batalkan tempahan</button>
+      </div>
     </div>
   </div>
 
