@@ -9270,6 +9270,11 @@
         showToast('Pelayar ini tidak sokong notifikasi push.', 'error'); return;
       }
       if (_pushSubscription) {
+        // Sudah aktif: hantar notifikasi ujian, atau matikan
+        const ujian = typeof tpAskToast === 'function'
+          ? await tpAskToast('Notifikasi aktif di peranti ini. Hantar notifikasi ujian untuk menyemaknya?', 'Hantar ujian', 'Matikan notifikasi')
+          : false;
+        if (ujian) { await hantarNotifikasiUjian(); return; }
         // Unsubscribe
         await _pushSubscription.unsubscribe();
         await fetch('/api/push/unsubscribe', { method:'DELETE', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ endpoint: _pushSubscription.endpoint }) });
@@ -9289,11 +9294,23 @@
         await fetch('/api/push/subscribe', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ subscription: sub, email: currentUserSession?.email || '' }) });
         _pushSubscription = sub;
         updateNotifBtn(true);
-        showToast('Notifikasi pergerakan diaktifkan!', 'success');
+        showToast('Notifikasi diaktifkan. Notifikasi ujian sedang dihantar…', 'success');
+        hantarNotifikasiUjian();
       } catch(err) {
         console.error(err);
         showToast('Gagal mengaktifkan notifikasi.', 'error');
       }
+    }
+
+    // Notifikasi ujian ke peranti ini sahaja (sahkan notifikasi benar-benar sampai)
+    async function hantarNotifikasiUjian() {
+      if (!_pushSubscription) return;
+      try {
+        const res = await fetch('/api/push/ujian', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: _pushSubscription.endpoint }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { showToast(data.error || 'Notifikasi ujian gagal dihantar.', 'error'); return; }
+        showToast('Notifikasi ujian dihantar. Jika tidak muncul, semak tetapan notifikasi pelayar atau Windows/telefon.', 'info');
+      } catch (e) { showToast('Notifikasi ujian gagal dihantar.', 'error'); }
     }
 
     function updateNotifBtn(active) {

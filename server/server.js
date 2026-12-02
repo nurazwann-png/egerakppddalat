@@ -3539,6 +3539,26 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // POST /api/push/ujian { endpoint } — notifikasi ujian ke peranti ini sahaja
+    if (url.pathname === '/api/push/ujian' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const { rows } = await pool.query('SELECT subscription FROM push_subscriptions WHERE endpoint = $1', [String(body.endpoint || '')]);
+      if (!rows[0]) { sendJSON(res, 404, { error: 'Langganan notifikasi peranti ini tidak dijumpai. Sila aktifkan semula.' }); return; }
+      try {
+        await webpush.sendNotification(JSON.parse(rows[0].subscription), JSON.stringify({
+          title: 'Notifikasi e-Gerak berfungsi ✓',
+          body: 'Peranti ini akan menerima notifikasi pergerakan, pemakluman, tugasan dan penggunaan bilik.',
+          icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: `ujian-${Date.now()}`, data: { url: '/' },
+        }));
+        sendJSON(res, 200, { ok: true });
+      } catch (err) {
+        console.error(`[push] Ujian gagal: ${err.statusCode} ${err.message}`);
+        if (err.statusCode === 404 || err.statusCode === 410) await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [body.endpoint]).catch(() => {});
+        sendJSON(res, 502, { error: `Notifikasi gagal dihantar (${err.statusCode || 'ralat'}). Sila matikan dan aktifkan semula loceng.` });
+      }
+      return;
+    }
+
     // DELETE /api/push/unsubscribe
     if (url.pathname === '/api/push/unsubscribe' && req.method === 'DELETE') {
       const body = await readJsonBody(req);
