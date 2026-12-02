@@ -846,7 +846,8 @@ function tpRenderBookings(containerId, rows, aset, { admin }) {
       ${admin && b.pegawai_teknikal ? row('Memo', `${b.memo_dihantar_at
         ? `<span class="tp-badge tp-badge-ok">Dihantar</span> ${tpEsc(tpDate(tpUtcToMyt(b.memo_dihantar_at).slice(0, 10)))} ${tpEsc(tpUtcToMyt(b.memo_dihantar_at).slice(11, 16))}`
         : '<span class="tp-badge tp-badge-warn">Belum dihantar</span>'}
-        ${b.tamat > now ? ` <button type="button" class="tp-btn tp-btn-outline" style="padding:3px 10px;font-size:0.72rem;" onclick="tpAdminResendMemo('${b.id}', this)"><i class="fa-solid fa-envelope"></i> Hantar semula</button>` : ''}`) : ''}
+        ${b.tamat > now ? ` <button type="button" class="tp-btn tp-btn-outline" style="padding:3px 10px;font-size:0.72rem;" onclick="tpAdminResendMemo('${b.id}', this)"><i class="fa-solid fa-envelope"></i> Hantar semula</button>` : ''}
+        <button type="button" class="tp-btn tp-btn-outline" style="padding:3px 10px;font-size:0.72rem;" onclick="tpAdminMemoPdf('${b.id}', this)"><i class="fa-solid fa-file-pdf"></i> Memo PDF</button>`) : ''}
       ${adminActions}${ownActions}
     </div>`;
   }).join('');
@@ -1104,4 +1105,20 @@ async function tpLoadTugasanSaya() {
       </div>`;
     }).join('')}`;
   box.style.display = '';
+}
+
+
+// Muat turun memo PDF (admin) — sama seperti lampiran e-mel kepada pegawai teknikal
+async function tpAdminMemoPdf(id, btn) {
+  btn.disabled = true;
+  try {
+    const res = await fetch(`${API_BASE}/admin/tempahan/${encodeURIComponent(id)}/memo.pdf`, { headers: { 'X-Admin-Token': adminToken } });
+    if (!res.ok) { showToast('Gagal menjana memo PDF.', 'error'); return; }
+    const blob = await res.blob();
+    const name = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement('a'), { href: url, download: name ? name[1] : 'Memo_Pasukan_Teknikal.pdf' });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } finally { btn.disabled = false; }
 }

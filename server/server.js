@@ -666,7 +666,8 @@ async function notifyTeknikal(pegawai, t, asetNama, title) {
 
 // Memo rasmi (format Memo Dalaman KPM) kepada pegawai Pasukan Teknikal melalui e-mel.
 // kind: 'lantik' | 'pindaan' | 'batal'. Salinan kepada pemohon. Tidak menghalang respons API.
-async function sendTeknikalMemo(kind, tempahanId, { pegawai, sebabBatal } = {}) {
+async function sendTeknikalMemo(kind, tempahanId, opts = {}) {
+  const { pegawai, sebabBatal } = opts;
   const { rows } = await pool.query(
     `SELECT t.*, a.nama AS aset_nama FROM tempahan t JOIN aset a ON a.id = t.aset_id WHERE t.id = $1`, [tempahanId]);
   const t = rows[0];
@@ -684,14 +685,17 @@ async function sendTeknikalMemo(kind, tempahanId, { pegawai, sebabBatal } = {}) 
   const ketua = kRows.map(k => ({ ...k, sektor: peg.sektor }));
   let alat = [];
   try { alat = JSON.parse(t.peralatan || '[]'); } catch (e) {}
-  const memo = buildMemo(kind, { t: { ...t, peralatan: alat }, aset: { nama: t.aset_nama }, pegawai: peg, pemohon: pem, ketua }, { sebabBatal });
+  const memo = buildMemo(kind, { t: { ...t, peralatan: alat }, aset: { nama: t.aset_nama }, pegawai: peg, pemohon: pem, ketua },
+    { sebabBatal, logoPath: MEMO_LOGO_PATH });
+  if (opts.pdfOnly) return { ok: true, filename: memo.filename, pdf: await memo.pdf() };
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
     console.log(`[memo] (tiada SMTP) ${memo.subject} → ${to}`);
     return { ok: false, error: 'E-mel belum dikonfigurasi (SMTP)', subject: memo.subject };
   }
   // Alamat ujian/demo (domain .test / .demo tidak wujud): log sahaja, jangan hantar
   if (/\.(test|demo)$/i.test(to)) {
-    console.log(`[memo] (alamat ujian, tidak dihantar) ${memo.subject} → ${to}${ketua.length ? ` (s.k. ketua ${peg.sektor}: ${ketua.map(k => k.email).join(', ')})` : ''}`);
+    const pdfUji = await memo.pdf(); // pastikan PDF boleh dijana walaupun tidak dihantar
+    console.log(`[memo] (alamat ujian, tidak dihantar) ${memo.subject} → ${to}${ketua.length ? ` (s.k. ketua ${peg.sektor}: ${ketua.map(k => k.email).join(', ')})` : ''} [PDF ${pdfUji.length} bait]`);
     if (kind !== 'batal') await pool.query('UPDATE tempahan SET memo_dihantar_at = $1 WHERE id = $2', [new Date().toISOString(), tempahanId]);
     return { ok: true, ujian: true, subject: memo.subject };
   }
@@ -699,11 +703,13 @@ async function sendTeknikalMemo(kind, tempahanId, { pegawai, sebabBatal } = {}) 
     // Salinan: ketua sektor pegawai + pemohon (tanpa pendua, tanpa alamat ujian)
     const cc = [...new Set([...ketua.map(k => k.email), pem.email].filter(Boolean).map(x => x.toLowerCase()))]
       .filter(x => x !== to && !/\.(test|demo)$/i.test(x));
+    // Memo rasmi sebagai lampiran PDF; badan e-mel ialah nota ringkas
+    const pdf = await memo.pdf();
     await emailTransporter.sendMail({
       from: `"e-Gerak PPD Dalat" <${process.env.SMTP_USER}>`,
       to, cc: cc.length ? cc : undefined,
-      subject: memo.subject, html: memo.html, text: memo.text,
-      attachments: [{ filename: 'logo-ppd.jpg', path: MEMO_LOGO_PATH, cid: 'logo-ppd' }],
+      subject: memo.subject, html: memo.cover.html, text: memo.cover.text,
+      attachments: [{ filename: memo.filename, content: pdf, contentType: 'application/pdf' }],
     });
     if (kind !== 'batal') await pool.query('UPDATE tempahan SET memo_dihantar_at = $1 WHERE id = $2', [new Date().toISOString(), tempahanId]);
     console.log(`[memo] Dihantar: ${memo.subject} → ${to}${cc.length ? ` (s.k. ${cc.join(', ')})` : ''}`);
@@ -2382,6 +2388,18 @@ const server = http.createServer(async (req, res) => {
         const r = await sendTeknikalMemo('lantik', id);
         if (r.ok) await logAudit('memo_teknikal', `Admin menghantar semula memo Pasukan Teknikal bagi "${rows[0].tujuan}" kepada ${rows[0].pegawai_teknikal}`);
         sendJSON(res, r.ok ? 200 : 502, r);
+        return;
+      }
+
+      // GET /api/admin/tempahan/:id/memo.pdf — muat turun memo PDF (semakan / cetakan)
+      const memoPdf = url.pathname.match(/^\/api\/admin\/tempahan\/([^/]+)\/memo\.pdf$/);
+      if (memoPdf && req.method === 'GET') {
+        const id = decodeURIComponent(memoPdf[1]);
+        const { rows } = await pool.query('SELECT status, pegawai_teknikal FROM tempahan WHERE id = $1', [id]);
+        if (!rows[0] || !rows[0].pegawai_teknikal) { sendJSON(res, 404, { error: 'Tiada memo bagi tempahan ini.' }); return; }
+        const r = await sendTeknikalMemo(rows[0].status === 'aktif' ? 'lantik' : 'batal', id, { pdfOnly: true });
+        res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${r.filename}"`, ...SECURITY_HEADERS });
+        res.end(r.pdf);
         return;
       }
 

@@ -293,3 +293,29 @@ test('memo copies every sector head of the technical officer (Salinan Kepada)', 
   assert.ok(m.html.includes('Ketua Pasukan Teknikal ICT Sekolah (KETUA PTIS)<br>Ketua Pasukan Teknikal ICT Sekolah (KETUA DUA)'));
   assert.ok(m.text.includes('Salinan Kepada : Ketua Pasukan Teknikal ICT Sekolah (KETUA PTIS); Ketua Pasukan Teknikal ICT Sekolah (KETUA DUA); PEMOHON'));
 });
+
+test('memo is produced as an A4 PDF with the KPM layout text', async () => {
+  const { buildMemo } = require('../server/memo');
+  const path2 = require('node:path');
+  const m = buildMemo('lantik', {
+    t: { id: 'abc12345', ruj_memo: 'PPD.DLT.100-1/2/3 (12)', tujuan: 'Mesyuarat X', mula: '2026-12-08T09:00', tamat: '2026-12-08T12:00',
+      peralatan: ['Projektor LCD & Skrin'], peralatan_lain: 'Extension Wire', bantuan_teknikal: 'Zoom', mod_program: 'hybrid', penumpang: 20 },
+    aset: { nama: 'Bilik Mutiara' }, pegawai: { nama: 'PEGAWAI SP', sektor: 'SP' },
+    pemohon: { nama: 'PEMOHON', sektor: 'SPb', email: 'p@x.test' }, ketua: [{ nama: 'KETUA SP', sektor: 'SP' }],
+  }, { logoPath: path2.join(__dirname, '..', 'images', 'logo-memo.jpg') });
+  const pdf = await m.pdf();
+  assert.equal(pdf.slice(0, 5).toString(), '%PDF-');
+  assert.ok(pdf.length > 20000, 'PDF includes the logo');
+  assert.match(m.filename, /^Memo_Pasukan_Teknikal_PPD\.DLT\.100-1_2_3_12_?\.pdf$/);
+  assert.ok(m.cover.html.includes('PDF') && m.cover.html.includes('PPD.DLT.100-1/2/3 (12)'), 'e-mail body points to the PDF');
+});
+
+bilikTest('admin can download the memo PDF of a booking', async () => {
+  const list = (await call('GET', `/admin/tempahan?from=${D1}&to=${D2}`, { headers: H })).data;
+  const withOfficer = list.find(t => t.pegawai_teknikal);
+  assert.ok(withOfficer, 'a booking with a technical officer exists');
+  const res = await fetch(`${BASE}/admin/tempahan/${withOfficer.id}/memo.pdf`, { headers: H });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'application/pdf');
+  assert.equal(Buffer.from(await res.arrayBuffer()).slice(0, 5).toString(), '%PDF-');
+});
