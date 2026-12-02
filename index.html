@@ -1739,6 +1739,14 @@
     .tp-tugasan-when { color:#b45309; font-weight:600; }
     .tp-badge-today { background:#fde68a; color:#92400e; }
     .tp-batal-opts { display:flex; flex-direction:column; gap:2px; }
+    .tp-ahli-list { display:flex; flex-direction:column; gap:6px; }
+    .tp-ahli-row { display:flex; gap:6px; align-items:center; }
+    .tp-ahli-row .form-select { flex:1; min-width:0; padding-left:14px; }
+    .tp-pasukan { display:flex; flex-wrap:wrap; gap:4px; }
+    .tp-pasukan span { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:99px; background:var(--bg-table-header,#f1f5f9); border:1px solid var(--border-color); font-size:0.72rem; font-weight:600; color:var(--text-main); }
+    .tp-pasukan span.ketua { background:#ede9fe; border-color:#c4b5fd; color:#5b21b6; }
+    .tp-pasukan span.ok i { color:#16a34a; } .tp-pasukan span.belum i { color:#d97706; } .tp-pasukan span.konflik i { color:#dc2626; }
+    .tp-pasukan button { border:none; background:none; color:#b91c1c; cursor:pointer; padding:0 0 0 2px; font-size:0.75rem; }
     /* ── e-Tempahan: reka bentuk baharu ── */
     .tp-hero { position:relative; border-radius:18px; padding:20px 22px 16px; margin-bottom:1.1rem; color:#fff; overflow:hidden;
       background:linear-gradient(135deg, var(--primary-blue) 0%, color-mix(in srgb, var(--primary-blue) 62%, #0f172a) 100%);
@@ -3931,8 +3939,11 @@
             <div id="tp-f-teknikal-wrap" style="display:none;margin-top:10px;">
               <label for="tp-f-bantuan" class="tp-label">Bentuk bantuan teknikal yang diperlukan <span class="req-star">*</span></label>
               <textarea id="tp-f-bantuan" class="form-textarea" maxlength="300" rows="2" placeholder="Cth: Kawalan audio/PA, siaran langsung Zoom/Google Meet, rakaman video, kawalan slaid"></textarea>
-              <label for="tp-f-pegawai" class="tp-label" style="margin-top:8px;">Pegawai Pasukan Teknikal <span class="req-star">*</span></label>
-              <select id="tp-f-pegawai" class="form-select"></select>
+              <label for="tp-f-pegawai" class="tp-label" style="margin-top:8px;">Ketua Pasukan Teknikal <span class="req-star">*</span></label>
+              <select id="tp-f-pegawai" class="form-select" onchange="tpRenderAhli()"></select>
+              <div class="tp-label" style="margin-top:10px;">Ahli tambahan <span class="tp-cap">(pilihan, untuk program besar, maksimum 4)</span></div>
+              <div id="tp-f-ahli" class="tp-ahli-list"></div>
+              <button type="button" class="tp-btn tp-btn-outline" id="tp-f-ahli-tambah" onclick="tpTambahAhli()" style="margin-top:6px;"><i class="fa-solid fa-user-plus"></i> Tambah ahli</button>
               <label for="tp-f-ttd" class="tp-label" style="margin-top:8px;">Ketua jabatan (penandatangan memo) <span class="req-star" id="tp-f-ttd-star">*</span></label>
               <select id="tp-f-ttd" class="form-select"></select>
               <label for="tp-f-ruj" class="tp-label" style="margin-top:8px;">No. rujukan memo (pilihan)</label>

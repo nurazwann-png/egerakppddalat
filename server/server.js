@@ -410,6 +410,10 @@ async function initDb() {
   await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS peringatan_sahkan_at TEXT`);
   await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS siri_id TEXT`);
   await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS dibuat_oleh TEXT`);
+  // Ahli tambahan Pasukan Teknikal (ketua kekal dalam tempahan.pegawai_teknikal)
+  await pool.query(`CREATE TABLE IF NOT EXISTS tempahan_ahli (
+    tempahan_id TEXT NOT NULL, email TEXT NOT NULL, dilantik_at TEXT, disahkan_at TEXT, memo_dihantar_at TEXT,
+    peringatan_sahkan_at TEXT, peringatan_pagi_at TEXT, konflik_eskalasi_at TEXT, PRIMARY KEY (tempahan_id, email))`);
   // Sejarah setiap tempahan (garis masa untuk admin)
   await pool.query(`CREATE TABLE IF NOT EXISTS tempahan_sejarah (
     id SERIAL PRIMARY KEY, tempahan_id TEXT NOT NULL, masa TEXT NOT NULL, peristiwa TEXT NOT NULL, oleh TEXT DEFAULT '')`);
@@ -514,11 +518,15 @@ const TEKNIKAL_SEKTOR_MSG = 'Pasukan Teknikal terhad kepada staf Sektor Pengurus
 const TEKNIKAL_LAYAK_SQL = `s.nyahaktif_at IS NULL AND s.sektor = ANY('{SP,PTIS}'::text[])`;
 
 // Pegawai teknikal yang sudah bertugas pada masa bertindih (1 pegawai = 1 program pada satu masa)
+// Pegawai bertugas pada tempahan t sebagai ketua ATAU ahli pasukan ($n = e-mel)
+const PADA_PASUKAN = n => `(LOWER(t.pegawai_teknikal) = LOWER($${n}) OR EXISTS (SELECT 1 FROM tempahan_ahli ah WHERE ah.tempahan_id = t.id AND LOWER(ah.email) = LOWER($${n})))`;
+const MAX_AHLI_TEKNIKAL = 4; // selain ketua (jumlah 5 orang)
+
 async function findTeknikalClashes(pegawai, mula, tamat, excludeId) {
   if (!pegawai) return [];
   const { rows } = await pool.query(
     `SELECT t.id, t.tujuan, t.mula, t.tamat, a.nama AS aset_nama FROM tempahan t JOIN aset a ON a.id = t.aset_id
-     WHERE t.status = 'aktif' AND LOWER(t.pegawai_teknikal) = LOWER($1) AND t.mula < $3 AND t.tamat > $2 AND t.id <> $4
+     WHERE t.status = 'aktif' AND ${PADA_PASUKAN(1)} AND t.mula < $3 AND t.tamat > $2 AND t.id <> $4
      ORDER BY t.mula`, [pegawai, mula, tamat, excludeId || '']);
   return rows;
 }
@@ -553,13 +561,51 @@ async function konflikPegawai(row) {
   const g = await findPergerakanClashes(row.pegawai_teknikal, nama, row.mula, row.tamat);
   return g.length ? pergerakanTeks(g[0]) : null;
 }
+// Ahli tambahan bagi senarai tempahan: { id: [{ email, nama, sektor, disahkan_at, memo_dihantar_at, ... }] }
+async function ahliTempahan(ids) {
+  const map = {};
+  if (!ids.length) return map;
+  const { rows } = await pool.query(
+    `SELECT ah.*, s.nama, s.sektor FROM tempahan_ahli ah LEFT JOIN staff s ON LOWER(s.email) = LOWER(ah.email)
+     WHERE ah.tempahan_id = ANY($1::text[]) ORDER BY s.nama`, [ids]);
+  for (const r of rows) (map[r.tempahan_id] = map[r.tempahan_id] || []).push(r);
+  return map;
+}
 async function withKonflik(rows) {
+  const ahliMap = await ahliTempahan(rows.map(r => r.id));
   for (const r of rows) {
     const k = await konflikPegawai(r);
     r.konflik_pegawai = !!k;
     r.konflik_teks = k || '';
+    const aktif = (!r.status || r.status === 'aktif') && r.tamat > mytNowDt();
+    r.ahli = [];
+    for (const m of ahliMap[r.id] || []) {
+      const g = aktif ? await findPergerakanClashes(m.email, m.nama, r.mula, r.tamat) : [];
+      r.ahli.push({ email: String(m.email).toLowerCase(), nama: m.nama || m.email, sektor: m.sektor || '', disahkan_at: m.disahkan_at,
+        memo_dihantar_at: m.memo_dihantar_at, konflik_teks: g.length ? pergerakanTeks(g[0]) : '' });
+    }
+    r.konflik_ahli = r.ahli.some(m => m.konflik_teks);
   }
   return rows;
+}
+// Ahli tanpa e-mel (untuk paparan umum)
+const ahliAwam = list => (list || []).map(({ nama, sektor }) => ({ nama, sektor }));
+
+// Sahkan senarai ahli tambahan; pulangkan { error } atau { ahli: [emel] }
+async function semakAhliTeknikal(raw, ketua, mula, tamat, excludeId) {
+  const list = [...new Set((Array.isArray(raw) ? raw : []).map(x => String(x || '').trim().toLowerCase()).filter(Boolean))];
+  if (list.includes(String(ketua || '').toLowerCase())) return { error: 'Ketua pasukan tidak boleh dipilih semula sebagai ahli.' };
+  if (list.length > MAX_AHLI_TEKNIKAL) return { error: `Maksimum ${MAX_AHLI_TEKNIKAL} ahli tambahan (${MAX_AHLI_TEKNIKAL + 1} orang termasuk ketua).` };
+  for (const em of list) {
+    const { rows } = await pool.query(
+      `SELECT s.nama FROM pasukan_teknikal p JOIN staff s ON LOWER(s.email) = LOWER(p.email) WHERE LOWER(p.email) = $1 AND ${TEKNIKAL_LAYAK_SQL}`, [em]);
+    if (!rows.length) return { error: `Ahli pasukan mesti dalam senarai Pasukan Teknikal. ${TEKNIKAL_SEKTOR_MSG}` };
+    const g = await findPergerakanClashes(em, rows[0].nama, mula, tamat);
+    if (g.length) return { error: `${rows[0].nama} mempunyai pergerakan dalam e-Gerak pada masa itu (${pergerakanTeks(g[0])}). Sila pilih pegawai lain.` };
+    const c = await findTeknikalClashes(em, mula, tamat, excludeId);
+    if (c.length) return { error: `${rows[0].nama} sudah bertugas untuk program lain pada masa itu (${c[0].tujuan}).`, bertindih: true };
+  }
+  return { ahli: list };
 }
 
 // Tugasan Pasukan Teknikal pegawai yang akan bertindih dengan satu pergerakan (sebelum disimpan)
@@ -569,7 +615,7 @@ async function tugasanBertindih(email, dari, hingga, masa, tujuan, excludeIds = 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(hingga) || hingga < dari) hingga = dari;
   const { rows } = await pool.query(
     `SELECT t.id, t.tujuan, t.mula, t.tamat, a.nama AS aset_nama FROM tempahan t JOIN aset a ON a.id = t.aset_id
-     WHERE t.status = 'aktif' AND LOWER(t.pegawai_teknikal) = LOWER($1) AND t.tamat > $2
+     WHERE t.status = 'aktif' AND ${PADA_PASUKAN(1)} AND t.tamat > $2
        AND t.mula < $4 AND t.tamat > $3 ORDER BY t.mula`,
     [email, mytNowDt(), dari + 'T00:00', addDaysStr(hingga, 1) + 'T00:00']);
   return rows.filter(b => {
@@ -633,6 +679,21 @@ async function eskalasiKonflikTeknikal() {
       await pool.query('UPDATE tempahan SET konflik_eskalasi_at = $1 WHERE id = $2', [new Date().toISOString(), t.id]);
       await logAudit('konflik_teknikal', `Eskalasi: ${msg}`);
       console.log(`[ganti] Eskalasi konflik pegawai teknikal: ${t.id}`);
+    }
+    const { rows: ahli } = await pool.query(
+      `SELECT ah.email, t.id, t.email AS pemohon, t.tujuan, t.mula, t.tamat, a.nama AS aset_nama,
+              (SELECT s.nama FROM staff s WHERE LOWER(s.email) = LOWER(ah.email)) AS nama
+       FROM tempahan_ahli ah JOIN tempahan t ON t.id = ah.tempahan_id JOIN aset a ON a.id = t.aset_id
+       WHERE t.status = 'aktif' AND ah.konflik_eskalasi_at IS NULL AND t.mula > $1 AND t.mula <= $2`,
+      [now, msToDt(dtToMs(now) + 24 * 3600000)]);
+    for (const m of ahli) {
+      const g = await findPergerakanClashes(m.email, m.nama, m.mula, m.tamat);
+      if (!g.length) continue;
+      const msg = `Ahli pasukan teknikal ${m.nama || m.email} ada pergerakan (${pergerakanTeks(g[0])}) dan belum mencari pengganti bagi "${m.tujuan}" (${m.aset_nama}, ${m.mula.replace('T', ' ')}).`;
+      sendPushToEmail(m.pemohon, { title: 'Tindakan: pengganti Pasukan Teknikal', body: msg, tag: `ganti-${m.id}-${m.email}` }).catch(() => {});
+      sendPushToEmail(m.email, { title: 'Segera: cari pengganti Pasukan Teknikal', body: msg, tag: `ganti-${m.id}-${m.email}` }).catch(() => {});
+      await pool.query('UPDATE tempahan_ahli SET konflik_eskalasi_at = $1 WHERE tempahan_id = $2 AND email = $3', [new Date().toISOString(), m.id, m.email]);
+      await logAudit('konflik_teknikal', `Eskalasi: ${msg}`);
     }
   } catch (err) {
     console.error('[ganti] Ralat eskalasi:', err.message);
@@ -775,6 +836,7 @@ async function validateTempahan(body, { email, excludeId } = {}) {
   // Medan khas tempahan bilik
   data.mod_program = null; data.peralatan = []; data.peralatan_lain = '';
   data.perlu_teknikal = false; data.bantuan_teknikal = ''; data.pegawai_teknikal = null; data.ruj_memo = ''; data.penandatangan = null;
+  data.ahli_teknikal = [];
   if (aset.jenis === 'bilik') {
     const mod = String(body.mod_program || '').toLowerCase();
     if (!MOD_PROGRAM.includes(mod)) return { error: 'Sila pilih mod program (Bersemuka atau Hybrid).' };
@@ -805,6 +867,13 @@ async function validateTempahan(body, { email, excludeId } = {}) {
     const ruj = String(body.ruj_memo || '').replace(/\s+/g, ' ').trim();
     if (ruj.length > 100) return { error: 'Nombor rujukan memo terlalu panjang (maksimum 100 aksara).' };
     if (ruj && !/^[\p{L}\p{N} .,\/()\-:_&]+$/u.test(ruj)) return { error: 'Nombor rujukan memo mengandungi aksara yang tidak sah.' };
+    // Ahli tambahan Pasukan Teknikal (pilihan, maksimum 4)
+    let ahli = [];
+    if (perlu && pegawai) {
+      const sa = await semakAhliTeknikal(body.ahli_teknikal, pegawai, data.mula, data.tamat, excludeId);
+      if (sa.error && !sa.bertindih) return { error: sa.error };
+      ahli = sa.ahli || [...new Set((body.ahli_teknikal || []).map(x => String(x || '').trim().toLowerCase()).filter(Boolean))];
+    }
     // Ketua jabatan yang menandatangani memo (wajib jika admin sudah menetapkan senarai)
     let ttd = null;
     if (perlu) {
@@ -818,7 +887,8 @@ async function validateTempahan(body, { email, excludeId } = {}) {
       }
     }
     Object.assign(data, { mod_program: mod, peralatan: [...new Set(alat)], peralatan_lain: lain,
-      perlu_teknikal: perlu, bantuan_teknikal: perlu ? bantuan : '', pegawai_teknikal: pegawai, ruj_memo: perlu ? ruj : '', penandatangan: ttd });
+      perlu_teknikal: perlu, bantuan_teknikal: perlu ? bantuan : '', pegawai_teknikal: pegawai, ruj_memo: perlu ? ruj : '', penandatangan: ttd,
+      ahli_teknikal: perlu ? ahli : [] });
   }
   return { data, aset };
 }
@@ -826,7 +896,10 @@ async function validateTempahan(body, { email, excludeId } = {}) {
 // Semak ketersediaan; pulangkan maklumat pertindihan + cadangan jika ada
 async function checkTempahanAvailability(aset, data, excludeId) {
   const clashes = await findTempahanClashes(aset.id, data.mula, data.tamat, excludeId);
-  const tk = await findTeknikalClashes(data.pegawai_teknikal, data.mula, data.tamat, excludeId);
+  const tk = [];
+  for (const em of [data.pegawai_teknikal, ...(data.ahli_teknikal || [])].filter(Boolean)) {
+    for (const c of await findTeknikalClashes(em, data.mula, data.tamat, excludeId)) if (!tk.some(x => x.id === c.id)) tk.push(c);
+  }
   const teknikal_bertindih = tk.map(c => ({ tujuan: c.tujuan, aset_nama: c.aset_nama, mula: c.mula, tamat: c.tamat }));
   if (!clashes.length && !tk.length) return { tersedia: true };
   return {
@@ -894,7 +967,14 @@ async function sendTeknikalMemo(kind, tempahanId, opts = {}) {
   }
   let alat = [];
   try { alat = JSON.parse(t.peralatan || '[]'); } catch (e) {}
-  const memo = buildMemo(kind, { t: { ...t, peralatan: alat }, aset: { nama: t.aset_nama }, pegawai: peg, pemohon: pem, ketua, penandatangan },
+  // Senarai pasukan (ketua + ahli) dalam memo
+  const pasukan = [];
+  if (t.pegawai_teknikal) {
+    const k = await staffRow(t.pegawai_teknikal);
+    pasukan.push({ nama: k ? k.nama : t.pegawai_teknikal, ketua: true });
+  }
+  for (const m of (await ahliTempahan([t.id]))[t.id] || []) pasukan.push({ nama: m.nama || m.email, ketua: false });
+  const memo = buildMemo(kind, { t: { ...t, peralatan: alat }, aset: { nama: t.aset_nama }, pegawai: peg, pemohon: pem, ketua, penandatangan, pasukan },
     { sebabBatal, logoPath: MEMO_LOGO_PATH });
   if (opts.pdfOnly) return { ok: true, filename: memo.filename, pdf: await memo.pdf() };
   if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
@@ -905,7 +985,7 @@ async function sendTeknikalMemo(kind, tempahanId, opts = {}) {
   if (/\.(test|demo)$/i.test(to)) {
     const pdfUji = await memo.pdf(); // pastikan PDF boleh dijana walaupun tidak dihantar
     console.log(`[memo] (alamat ujian, tidak dihantar) ${memo.subject} → ${to}${ketua.length ? ` (s.k. ketua ${peg.sektor}: ${ketua.map(k => k.email).join(', ')})` : ''} [PDF ${pdfUji.length} bait]`);
-    if (kind !== 'batal') await pool.query('UPDATE tempahan SET memo_dihantar_at = $1 WHERE id = $2', [new Date().toISOString(), tempahanId]);
+    if (kind !== 'batal') await tandaMemoDihantar(tempahanId, to, t.pegawai_teknikal);
     sejarah(tempahanId, `Memo ${MEMO_LABEL[kind] || kind} dihantar kepada ${peg.nama}`);
     return { ok: true, ujian: true, subject: memo.subject };
   }
@@ -925,7 +1005,7 @@ async function sendTeknikalMemo(kind, tempahanId, opts = {}) {
     // Respons sebenar pelayan e-mel (untuk diagnosis jika e-mel tidak sampai)
     console.log(`[memo] SMTP: diterima=${(info.accepted || []).join(', ') || '-'} | ditolak=${(info.rejected || []).join(', ') || '-'} | ${String(info.response || '').slice(0, 160)} | id=${info.messageId || '-'}`);
     if ((info.rejected || []).length) console.error(`[memo] Penerima ditolak oleh pelayan e-mel: ${info.rejected.join(', ')}`);
-    if (kind !== 'batal') await pool.query('UPDATE tempahan SET memo_dihantar_at = $1 WHERE id = $2', [new Date().toISOString(), tempahanId]);
+    if (kind !== 'batal') await tandaMemoDihantar(tempahanId, to, t.pegawai_teknikal);
     console.log(`[memo] Dihantar: ${memo.subject} → ${to}${cc.length ? ` (s.k. ${cc.join(', ')})` : ''}`);
     sejarah(tempahanId, `Memo ${MEMO_LABEL[kind] || kind} dihantar kepada ${peg.nama}`);
     return { ok: true, subject: memo.subject };
@@ -936,6 +1016,15 @@ async function sendTeknikalMemo(kind, tempahanId, opts = {}) {
 }
 const MEMO_LOGO_PATH = path.join(__dirname, '..', 'images', 'logo-memo.jpg');
 const MEMO_LABEL = { lantik: 'penugasan', pindaan: 'pindaan', batal: 'pembatalan' };
+async function tandaMemoDihantar(id, to, ketua) {
+  const at = new Date().toISOString();
+  if (String(ketua || '').toLowerCase() === String(to).toLowerCase()) await pool.query('UPDATE tempahan SET memo_dihantar_at = $1 WHERE id = $2', [at, id]);
+  else await pool.query('UPDATE tempahan_ahli SET memo_dihantar_at = $1 WHERE tempahan_id = $2 AND LOWER(email) = LOWER($3)', [at, id, to]);
+}
+// Hantar memo kepada setiap ahli tambahan (cth. pindaan atau pembatalan program)
+async function memoSemuaAhli(kind, id, opts = {}) {
+  for (const em of await emelAhli(id)) memoLater(kind, id, { ...opts, pegawai: em });
+}
 // Sebab pembatalan daripada pengguna: wajib, ringkas, teks biasa
 function readSebabBatal(body) {
   const sebab = String((body && body.sebab) || '').replace(/\s+/g, ' ').trim();
@@ -969,6 +1058,30 @@ async function lantikBaru(id) {
   memoLater('lantik', String(id));
 }
 
+// Ahli tambahan baharu: rekod pelantikan, notifikasi & memo penugasan
+async function lantikAhli(id, email, t, asetNama, title) {
+  await pool.query(
+    `INSERT INTO tempahan_ahli (tempahan_id, email, dilantik_at) VALUES ($1, $2, $3)
+     ON CONFLICT (tempahan_id, email) DO UPDATE SET dilantik_at = EXCLUDED.dilantik_at, disahkan_at = NULL, memo_dihantar_at = NULL,
+       peringatan_sahkan_at = NULL, peringatan_pagi_at = NULL, konflik_eskalasi_at = NULL`, [id, email, new Date().toISOString()]);
+  const { rows } = await pool.query('SELECT nama FROM staff WHERE LOWER(email) = $1', [email]);
+  sejarah(id, `Ahli Pasukan Teknikal ditugaskan: ${rows[0] ? rows[0].nama : email}`);
+  if (t) await notifyTeknikal(email, t, asetNama, title || 'Anda ditugaskan sebagai ahli Pasukan Teknikal');
+  memoLater('lantik', id, { pegawai: email });
+}
+async function buangAhli(id, email, sebab, t, asetNama) {
+  const { rowCount } = await pool.query('DELETE FROM tempahan_ahli WHERE tempahan_id = $1 AND LOWER(email) = $2', [id, email]);
+  if (!rowCount) return;
+  const { rows } = await pool.query('SELECT nama FROM staff WHERE LOWER(email) = $1', [email]);
+  sejarah(id, `Ahli Pasukan Teknikal dikeluarkan: ${rows[0] ? rows[0].nama : email}`);
+  if (t) await notifyTeknikal(email, t, asetNama, 'Tugasan teknikal anda dibatalkan');
+  memoLater('batal', id, { pegawai: email, sebabBatal: sebab });
+}
+async function emelAhli(id) {
+  const { rows } = await pool.query('SELECT email FROM tempahan_ahli WHERE tempahan_id = $1', [id]);
+  return rows.map(r => String(r.email).toLowerCase());
+}
+
 // Peringatan: tugasan belum disahkan 24 jam selepas pelantikan → pegawai & pemohon dimaklumkan (sekali)
 async function peringatanSahkanTugasan() {
   try {
@@ -994,6 +1107,20 @@ async function peringatanSahkanTugasan() {
       });
       await pool.query('UPDATE tempahan SET peringatan_sahkan_at = $1 WHERE id = $2', [new Date().toISOString(), t.id]);
       sejarah(t.id, 'Peringatan pengesahan dihantar kepada pegawai teknikal dan pemohon');
+    }
+    const { rows: ahli } = await pool.query(
+      `SELECT ah.email, t.id, t.email AS pemohon, t.tujuan, t.mula, t.tamat, a.nama AS aset_nama,
+              (SELECT s.nama FROM staff s WHERE LOWER(s.email) = LOWER(ah.email)) AS nama
+       FROM tempahan_ahli ah JOIN tempahan t ON t.id = ah.tempahan_id JOIN aset a ON a.id = t.aset_id
+       WHERE t.status = 'aktif' AND ah.disahkan_at IS NULL AND ah.peringatan_sahkan_at IS NULL AND t.tamat > $1
+         AND COALESCE(ah.dilantik_at, t.created_at) < $2`, [now, had]);
+    for (const m of ahli) {
+      await sendPushToEmail(m.email, { title: 'Sila sahkan tugasan Pasukan Teknikal',
+        body: `${m.tujuan} · ${m.aset_nama}, ${m.mula.slice(0, 10)} ${m.mula.slice(11)}–${m.tamat.slice(11)}. Tekan "Terima tugasan" di tab Utama.`, tag: `sahkan-${m.id}` });
+      await sendPushToEmail(m.pemohon, { title: 'Ahli pasukan teknikal belum mengesahkan tugasan',
+        body: `${m.nama || m.email} belum mengesahkan tugasan bagi ${m.tujuan}.`, tag: `sahkan-pemohon-${m.id}-${m.email}` });
+      await pool.query('UPDATE tempahan_ahli SET peringatan_sahkan_at = $1 WHERE tempahan_id = $2 AND email = $3', [new Date().toISOString(), m.id, m.email]);
+      sejarah(m.id, `Peringatan pengesahan dihantar kepada ${m.nama || m.email}`);
     }
   } catch (err) {
     console.error('[tempahan] Ralat peringatan pengesahan:', err.message);
@@ -1148,6 +1275,16 @@ async function sendTeknikalPagiReminders() {
         tag: `tugasan-pagi-${t.id}`,
       });
       await pool.query('UPDATE tempahan SET peringatan_pagi_at = $1 WHERE id = $2', [new Date().toISOString(), t.id]);
+    }
+    const { rows: ahli } = await pool.query(
+      `SELECT ah.email, t.id, t.mula, t.tamat, t.tujuan, a.nama AS aset_nama FROM tempahan_ahli ah
+       JOIN tempahan t ON t.id = ah.tempahan_id JOIN aset a ON a.id = t.aset_id
+       WHERE t.status = 'aktif' AND ah.peringatan_pagi_at IS NULL AND t.mula >= $1 AND t.mula < $2 AND t.tamat > $3`,
+      [today + 'T00:00', addDaysStr(today, 1) + 'T00:00', now]);
+    for (const m of ahli) {
+      await sendPushToEmail(m.email, { title: 'Hari ini: tugasan Pasukan Teknikal',
+        body: `${m.tujuan} · ${m.aset_nama}, ${m.mula.slice(11)}–${m.tamat.slice(11)}. Sila hadir 30 minit lebih awal untuk persediaan.`, tag: `tugasan-pagi-${m.id}` });
+      await pool.query('UPDATE tempahan_ahli SET peringatan_pagi_at = $1 WHERE tempahan_id = $2 AND email = $3', [new Date().toISOString(), m.id, m.email]);
     }
   } catch (err) {
     console.error('[tempahan] Ralat peringatan pagi teknikal:', err.message);
@@ -1952,9 +2089,11 @@ const server = http.createServer(async (req, res) => {
            FROM tempahan t WHERE t.status = 'aktif' AND t.mula < $2 AND t.tamat > $1 ORDER BY t.mula`,
           [from + 'T00:00', addDaysStr(to, 1) + 'T00:00']
         );
+        const ahliMap = await ahliTempahan(rows.map(r => r.id));
         sendJSON(res, 200, rows.map(({ email: owner, pegawai_teknikal, ...r }) => ({
-          ...tpDetail(r), milik_saya: owner === email,
-          tugasan_saya: !!pegawai_teknikal && pegawai_teknikal.toLowerCase() === email,
+          ...tpDetail(r), milik_saya: owner === email, ahli: ahliAwam(ahliMap[r.id]),
+          tugasan_saya: (!!pegawai_teknikal && pegawai_teknikal.toLowerCase() === email)
+            || (ahliMap[r.id] || []).some(m => String(m.email).toLowerCase() === email),
         })));
         return;
       }
@@ -2005,9 +2144,22 @@ const server = http.createServer(async (req, res) => {
           `SELECT t.id, t.aset_id, t.mula, t.tamat, t.tujuan, t.penumpang, t.nama AS pemohon_nama, t.sektor AS pemohon_sektor,
                   t.memo_dihantar_at, a.nama AS aset_nama, ${TP_DETAIL_COLS}
            FROM tempahan t JOIN aset a ON a.id = t.aset_id
-           WHERE t.status = 'aktif' AND LOWER(t.pegawai_teknikal) = $1 AND t.tamat > $2
+           WHERE t.status = 'aktif' AND ${PADA_PASUKAN(1)} AND t.tamat > $2
            ORDER BY t.mula LIMIT 50`, [email, mytNowDt()]);
-        sendJSON(res, 200, (await withKonflik(rows)).map(({ pegawai_teknikal, ...r }) => tpDetail(r)));
+        const list = await withKonflik(rows);
+        for (const r of list) {
+          // Ahli: status pengesahan & konflik ialah milik ahli itu sendiri
+          r.peranan = String(r.pegawai_teknikal || '').toLowerCase() === email ? 'ketua' : 'ahli';
+          if (r.peranan === 'ahli') {
+            const m = r.ahli.find(x => x.email === email) || {};
+            r.teknikal_disahkan_at = m.disahkan_at || null;
+            r.konflik_pegawai = !!m.konflik_teks;
+            r.konflik_teks = m.konflik_teks || '';
+          }
+          r.pasukan = [{ nama: r.pegawai_teknikal_nama, ketua: true }, ...r.ahli.map(m => ({ nama: m.nama, ketua: false }))];
+          r.ahli = ahliAwam(r.ahli);
+        }
+        sendJSON(res, 200, list.map(({ pegawai_teknikal, ...r }) => tpDetail(r)));
         return;
       }
 
@@ -2016,9 +2168,22 @@ const server = http.createServer(async (req, res) => {
       if (terimaM && req.method === 'POST') {
         const id = decodeURIComponent(terimaM[1]);
         const { rows } = await pool.query(
-          `SELECT t.id, t.email, t.tujuan, t.teknikal_disahkan_at, a.nama AS aset_nama FROM tempahan t JOIN aset a ON a.id = t.aset_id
-           WHERE t.id = $1 AND t.status = 'aktif' AND LOWER(t.pegawai_teknikal) = $2 AND t.tamat > $3`, [id, email, mytNowDt()]);
+          `SELECT t.id, t.email, t.tujuan, t.teknikal_disahkan_at, t.pegawai_teknikal, a.nama AS aset_nama FROM tempahan t JOIN aset a ON a.id = t.aset_id
+           WHERE t.id = $1 AND t.status = 'aktif' AND ${PADA_PASUKAN(2)} AND t.tamat > $3`, [id, email, mytNowDt()]);
         if (!isStaff || !rows[0]) { sendJSON(res, 404, { error: 'Tugasan tidak dijumpai.' }); return; }
+        if (String(rows[0].pegawai_teknikal || '').toLowerCase() !== email) {
+          // Ahli pasukan mengesahkan tugasannya sendiri
+          const { rows: m } = await pool.query('SELECT disahkan_at FROM tempahan_ahli WHERE tempahan_id = $1 AND LOWER(email) = $2', [id, email]);
+          if (m[0] && m[0].disahkan_at) { sendJSON(res, 200, { ok: true, teknikal_disahkan_at: m[0].disahkan_at }); return; }
+          const at = new Date().toISOString();
+          await pool.query('UPDATE tempahan_ahli SET disahkan_at = $1 WHERE tempahan_id = $2 AND LOWER(email) = $3', [at, id, email]);
+          const { rows: sn } = await pool.query('SELECT nama FROM staff WHERE LOWER(email) = $1', [email]);
+          sendPushToEmail(rows[0].email, { title: 'Tugasan Pasukan Teknikal disahkan',
+            body: `${(sn[0] && sn[0].nama) || email} (ahli pasukan) telah mengesahkan tugasan bagi ${rows[0].tujuan} (${rows[0].aset_nama}).`, tag: `disahkan-${id}-${email}` }).catch(() => {});
+          sejarah(id, 'Tugasan disahkan oleh ahli pasukan teknikal', (sn[0] && sn[0].nama) || email);
+          sendJSON(res, 200, { ok: true, teknikal_disahkan_at: at });
+          return;
+        }
         if (!rows[0].teknikal_disahkan_at) {
           const at = new Date().toISOString();
           await pool.query('UPDATE tempahan SET teknikal_disahkan_at = $1 WHERE id = $2', [at, id]);
@@ -2043,10 +2208,11 @@ const server = http.createServer(async (req, res) => {
         const id = decodeURIComponent(memoSaya[1]);
         const { rows } = await pool.query('SELECT status, email, pegawai_teknikal FROM tempahan WHERE id = $1', [id]);
         const t = rows[0];
+        const ahliSaya = t ? (await emelAhli(id)).includes(email) : false;
         const boleh = isStaff && t && t.pegawai_teknikal && t.status === 'aktif'
-          && (String(t.pegawai_teknikal).toLowerCase() === email || String(t.email).toLowerCase() === email);
+          && (String(t.pegawai_teknikal).toLowerCase() === email || String(t.email).toLowerCase() === email || ahliSaya);
         if (!boleh) { sendJSON(res, 404, { error: 'Memo tidak dijumpai.' }); return; }
-        const r = await sendTeknikalMemo('lantik', id, { pdfOnly: true });
+        const r = await sendTeknikalMemo('lantik', id, { pdfOnly: true, pegawai: ahliSaya ? email : undefined });
         res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Disposition': `attachment; filename="${r.filename}"`, ...SECURITY_HEADERS });
         res.end(r.pdf);
         return;
@@ -2123,14 +2289,21 @@ const server = http.createServer(async (req, res) => {
                VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'aktif',$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
               [id, d.aset_id, email, st0[0].nama, st0[0].sektor, d.mula, d.tamat, d.tujuan, d.destinasi, d.penumpang, d.catatan, new Date().toISOString(),
                d.mod_program, JSON.stringify(d.peralatan), d.peralatan_lain, d.perlu_teknikal, d.bantuan_teknikal, d.pegawai_teknikal, d.ruj_memo, d.penandatangan, siriId]);
+            for (const em of d.ahli_teknikal || []) {
+              await pool.query('INSERT INTO tempahan_ahli (tempahan_id, email) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, em]);
+            }
             ids.push(id);
           }
           // Semakan semula (tempahan serentak): jika mana-mana bertindih, batalkan keseluruhan siri
           for (let i = 0; i < ids.length; i++) {
             const d = siri[i];
             const bilikBertindih = (await findTempahanClashes(d.aset_id, d.mula, d.tamat, ids[i])).some(c => !ids.includes(c.id));
-            const tkBertindih = d.pegawai_teknikal && (await findTeknikalClashes(d.pegawai_teknikal, d.mula, d.tamat, ids[i])).some(c => !ids.includes(c.id));
+            let tkBertindih = false;
+            for (const em of [d.pegawai_teknikal, ...(d.ahli_teknikal || [])].filter(Boolean)) {
+              if ((await findTeknikalClashes(em, d.mula, d.tamat, ids[i])).some(c => !ids.includes(c.id))) tkBertindih = true;
+            }
             if (bilikBertindih || tkBertindih) {
+              await pool.query('DELETE FROM tempahan_ahli WHERE tempahan_id = ANY($1::text[])', [ids]);
               await pool.query('DELETE FROM tempahan WHERE siri_id = $1', [siriId]);
               sendJSON(res, 409, { error: `Slot pada ${d.mula.slice(0, 10).split('-').reverse().join('/')} baru sahaja ditempah. Tiada tempahan disimpan.` });
               return;
@@ -2138,6 +2311,7 @@ const server = http.createServer(async (req, res) => {
           }
           for (let i = 0; i < ids.length; i++) {
             if (siri[i].pegawai_teknikal) { await notifyTeknikal(siri[i].pegawai_teknikal, { id: ids[i], ...siri[i] }, v.aset.nama); await lantikBaru(ids[i]); }
+            for (const em of siri[i].ahli_teknikal || []) await lantikAhli(ids[i], em, { id: ids[i], ...siri[i] }, v.aset.nama);
           }
           await logAudit('tempahan', `${bagiPihak ? 'Admin bagi pihak ' : ''}${email} menempah ${v.aset.nama} secara berulang (${ulang.jenis}, ${ids.length} kali) bermula ${siri[0].mula}`);
           if (bagiPihak) {
@@ -2160,12 +2334,25 @@ const server = http.createServer(async (req, res) => {
           [id, d.aset_id, email, st[0].nama, st[0].sektor, d.mula, d.tamat, d.tujuan, d.destinasi, d.penumpang, d.catatan, new Date().toISOString(),
            d.mod_program, JSON.stringify(d.peralatan), d.peralatan_lain, d.perlu_teknikal, d.bantuan_teknikal, d.pegawai_teknikal, d.ruj_memo, d.penandatangan]
         );
+        for (const em of d.ahli_teknikal || []) {
+          await pool.query('INSERT INTO tempahan_ahli (tempahan_id, email) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, em]);
+        }
+        // Ahli: jika baru sahaja ditugaskan ke program lain secara serentak, tarik balik tempahan ini
+        for (const em of d.ahli_teknikal || []) {
+          if ((await findTeknikalClashes(em, d.mula, d.tamat, id)).length) {
+            await pool.query('DELETE FROM tempahan_ahli WHERE tempahan_id = $1', [id]);
+            await pool.query('DELETE FROM tempahan WHERE id = $1', [id]);
+            sendJSON(res, 409, { conflict: true, error: 'Salah seorang ahli Pasukan Teknikal baru sahaja ditugaskan ke program lain.', ...(await checkTempahanAvailability(v.aset, d)) });
+            return;
+          }
+        }
         // Semakan semula selepas simpan: jika dua orang menempah serentak (bilik atau pegawai teknikal), yang terkemudian ditarik balik
         if (d.pegawai_teknikal && (await findTeknikalClashes(d.pegawai_teknikal, d.mula, d.tamat, id)).length) {
           const { rows: firstTk } = await pool.query(
             `SELECT id FROM tempahan WHERE status = 'aktif' AND LOWER(pegawai_teknikal) = LOWER($1) AND mula < $3 AND tamat > $2
              ORDER BY created_at, id LIMIT 1`, [d.pegawai_teknikal, d.mula, d.tamat]);
           if (firstTk[0] && firstTk[0].id !== id) {
+            await pool.query('DELETE FROM tempahan_ahli WHERE tempahan_id = $1', [id]);
             await pool.query('DELETE FROM tempahan WHERE id = $1', [id]);
             sendJSON(res, 409, { conflict: true, error: 'Pegawai Pasukan Teknikal itu baru sahaja ditugaskan ke program lain.', ...(await checkTempahanAvailability(v.aset, d)) });
             return;
@@ -2176,6 +2363,7 @@ const server = http.createServer(async (req, res) => {
             `SELECT id FROM tempahan WHERE aset_id = $1 AND status = 'aktif' AND mula < $3 AND tamat > $2 ORDER BY created_at, id LIMIT 1`,
             [d.aset_id, ...bufferRange(v.aset.jenis, d.mula, d.tamat)]);
           if (firstRow[0] && firstRow[0].id !== id) {
+            await pool.query('DELETE FROM tempahan_ahli WHERE tempahan_id = $1', [id]);
             await pool.query('DELETE FROM tempahan WHERE id = $1', [id]);
             sendJSON(res, 409, { conflict: true, error: `${v.aset.nama} baru sahaja ditempah oleh orang lain.`, ...(await checkTempahanAvailability(v.aset, d)) });
             return;
@@ -2189,6 +2377,7 @@ const server = http.createServer(async (req, res) => {
         }
         await notifyTeknikal(d.pegawai_teknikal, { id, ...d }, v.aset.nama);
         if (d.pegawai_teknikal) await lantikBaru(id);
+        for (const em of d.ahli_teknikal || []) await lantikAhli(id, em, { id, ...d }, v.aset.nama);
         sendJSON(res, 201, { ok: true, id, aset: { id: v.aset.id, nama: v.aset.nama, jenis: v.aset.jenis } });
         return;
       }
@@ -2228,9 +2417,23 @@ const server = http.createServer(async (req, res) => {
           await notifyTeknikal(newPeg, { id, ...d }, v.aset.nama, 'Tugasan Pasukan Teknikal (dikemas kini)');
           memoLater('pindaan', id);
         }
-        if (oldPeg && oldPeg !== newPeg) {
+        const ahliLama = await emelAhli(id);
+        const ahliBaru = d.ahli_teknikal || [];
+        if (oldPeg && oldPeg !== newPeg && !ahliBaru.includes(oldPeg)) {
           await notifyTeknikal(oldPeg, cur, v.aset.nama, 'Tugasan teknikal anda dibatalkan');
           memoLater('batal', id, { pegawai: oldPeg, sebabBatal: newPeg ? 'pegawai lain telah ditetapkan' : 'bantuan teknikal tidak lagi diperlukan' });
+        }
+        // Ahli: buang yang tidak lagi dipilih, lantik yang baharu, maklumkan pindaan kepada yang kekal
+        for (const em of ahliLama.filter(x => !ahliBaru.includes(x))) {
+          if (em === newPeg) { await pool.query('DELETE FROM tempahan_ahli WHERE tempahan_id = $1 AND LOWER(email) = $2', [id, em]); continue; }
+          await buangAhli(id, em, 'tuan/puan tidak lagi diperlukan dalam pasukan bagi program ini', cur, v.aset.nama);
+        }
+        for (const em of ahliBaru.filter(x => !ahliLama.includes(x))) await lantikAhli(id, em, { id, ...d }, v.aset.nama);
+        if (butiranBerubah) {
+          for (const em of ahliBaru.filter(x => ahliLama.includes(x))) {
+            await notifyTeknikal(em, { id, ...d }, v.aset.nama, 'Tugasan Pasukan Teknikal (dikemas kini)');
+            memoLater('pindaan', id, { pegawai: em });
+          }
         }
         sejarah(id, 'Butiran tempahan diubah oleh pemohon', email);
         sendJSON(res, 200, { ok: true, id, aset: { id: v.aset.id, nama: v.aset.nama, jenis: v.aset.jenis } });
@@ -2244,12 +2447,17 @@ const server = http.createServer(async (req, res) => {
         const id = decodeURIComponent(gantiMatch[1]);
         const { rows } = await pool.query('SELECT t.*, a.nama AS aset_nama FROM tempahan t JOIN aset a ON a.id = t.aset_id WHERE t.id = $1', [id]);
         const cur = rows[0];
-        if (!cur || cur.status !== 'aktif' || (cur.pegawai_teknikal || '').toLowerCase() !== email) {
+        const ahliSkrg = cur ? await emelAhli(id) : [];
+        const sayaKetua = cur && (cur.pegawai_teknikal || '').toLowerCase() === email;
+        if (!cur || cur.status !== 'aktif' || (!sayaKetua && !ahliSkrg.includes(email))) {
           sendJSON(res, 404, { error: 'Tugasan tidak dijumpai.' }); return;
         }
         if (cur.tamat <= mytNowDt()) { sendJSON(res, 400, { error: 'Program sudah tamat.' }); return; }
         const pengganti = String(body.pengganti || '').trim().toLowerCase();
         if (!pengganti || pengganti === email) { sendJSON(res, 400, { error: 'Sila pilih pegawai pengganti.' }); return; }
+        if (pengganti === String(cur.pegawai_teknikal || '').toLowerCase() || ahliSkrg.includes(pengganti)) {
+          sendJSON(res, 400, { error: 'Pegawai itu sudah berada dalam pasukan bagi program ini.' }); return;
+        }
         const { rows: pt } = await pool.query(
           `SELECT s.nama FROM pasukan_teknikal p JOIN staff s ON LOWER(s.email) = LOWER(p.email) WHERE LOWER(p.email) = $1 AND ${TEKNIKAL_LAYAK_SQL}`, [pengganti]);
         if (!pt.length) { sendJSON(res, 400, { error: `Pengganti mesti dalam senarai Pasukan Teknikal. ${TEKNIKAL_SEKTOR_MSG}` }); return; }
@@ -2259,10 +2467,15 @@ const server = http.createServer(async (req, res) => {
         if (tugas.length) { sendJSON(res, 409, { error: `${pt[0].nama} sudah bertugas untuk program lain pada masa itu (${tugas[0].tujuan}).` }); return; }
         const { rows: saya } = await pool.query('SELECT nama FROM staff WHERE LOWER(email) = $1', [email]);
         const namaSaya = saya[0] ? saya[0].nama : email;
-        await pool.query('UPDATE tempahan SET pegawai_teknikal = $1, konflik_eskalasi_at = NULL, updated_at = $2 WHERE id = $3',
-          [pengganti, new Date().toISOString(), id]);
-        await notifyTeknikal(pengganti, cur, cur.aset_nama, `Anda ditugaskan sebagai pengganti ${namaSaya}`);
-        await lantikBaru(id);
+        if (sayaKetua) {
+          await pool.query('UPDATE tempahan SET pegawai_teknikal = $1, konflik_eskalasi_at = NULL, updated_at = $2 WHERE id = $3',
+            [pengganti, new Date().toISOString(), id]);
+          await notifyTeknikal(pengganti, cur, cur.aset_nama, `Anda ditugaskan sebagai pengganti ${namaSaya}`);
+          await lantikBaru(id);
+        } else {
+          await pool.query('DELETE FROM tempahan_ahli WHERE tempahan_id = $1 AND LOWER(email) = $2', [id, email]);
+          await lantikAhli(id, pengganti, cur, cur.aset_nama, `Anda ditugaskan sebagai pengganti ${namaSaya}`);
+        }
         memoLater('batal', id, { pegawai: email, sebabBatal: `tuan/puan telah digantikan oleh ${pt[0].nama} (pegawai asal mempunyai pergerakan dalam e-Gerak)` });
         sendPushToEmail(cur.email, { title: 'Pegawai teknikal ditukar', body: `${namaSaya} digantikan oleh ${pt[0].nama} bagi "${cur.tujuan}" (${cur.aset_nama}).`, tag: `tempahan-${id}` }).catch(() => {});
         await logAudit('ganti_teknikal', `${namaSaya} menetapkan ${pt[0].nama} sebagai pengganti Pasukan Teknikal bagi "${cur.tujuan}" (${cur.aset_nama}, ${cur.mula.replace('T', ' ')})`);
@@ -2287,6 +2500,8 @@ const server = http.createServer(async (req, res) => {
           await notifyTeknikal(cur.pegawai_teknikal, cur, a[0] ? a[0].nama : '', `Program dibatalkan: ${sb.sebab}`);
           memoLater('batal', id, { pegawai: cur.pegawai_teknikal, sebabBatal: `${sebabAyat(sb.sebab)} (dibatalkan oleh pemohon)` });
         }
+        for (const em of await emelAhli(id)) await notifyTeknikal(em, cur, '', `Program dibatalkan: ${sb.sebab}`);
+        await memoSemuaAhli('batal', id, { sebabBatal: `${sebabAyat(sb.sebab)} (dibatalkan oleh pemohon)` });
         sejarah(id, `Dibatalkan oleh pemohon: ${sb.sebab}`, cur.nama);
         sendJSON(res, 200, { ok: true });
         return;
@@ -2904,7 +3119,8 @@ const server = http.createServer(async (req, res) => {
       if (url.pathname === '/api/admin/pasukan-teknikal' && req.method === 'GET') {
         const { rows } = await pool.query(
           `SELECT p.email, s.nama, s.sektor, s.nyahaktif_at, (s.sektor = ANY('{SP,PTIS}'::text[])) AS layak,
-                  (SELECT count(*)::int FROM tempahan t WHERE t.status = 'aktif' AND LOWER(t.pegawai_teknikal) = LOWER(p.email) AND t.tamat > $1) AS tugasan_akan_datang
+                  (SELECT count(*)::int FROM tempahan t WHERE t.status = 'aktif' AND t.tamat > $1
+                     AND (LOWER(t.pegawai_teknikal) = LOWER(p.email) OR EXISTS (SELECT 1 FROM tempahan_ahli ah WHERE ah.tempahan_id = t.id AND LOWER(ah.email) = LOWER(p.email)))) AS tugasan_akan_datang
            FROM pasukan_teknikal p LEFT JOIN staff s ON LOWER(s.email) = LOWER(p.email) ORDER BY s.nama`, [mytNowDt()]);
         sendJSON(res, 200, rows);
         return;
@@ -2973,6 +3189,34 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
+      // POST /api/admin/tempahan/:id/ahli { email } — tambah ahli pasukan; DELETE .../ahli/:email — keluarkan ahli
+      const ahliM = url.pathname.match(/^\/api\/admin\/tempahan\/([^/]+)\/ahli(?:\/([^/]+))?$/);
+      if (ahliM && (req.method === 'POST' || req.method === 'DELETE')) {
+        const id = decodeURIComponent(ahliM[1]);
+        const { rows } = await pool.query('SELECT t.*, a.nama AS aset_nama FROM tempahan t JOIN aset a ON a.id = t.aset_id WHERE t.id = $1', [id]);
+        const cur = rows[0];
+        if (!cur || cur.status !== 'aktif' || cur.tamat <= mytNowDt()) { sendJSON(res, 404, { error: 'Tempahan aktif tidak dijumpai.' }); return; }
+        if (req.method === 'DELETE') {
+          const em = decodeURIComponent(ahliM[2] || '').toLowerCase();
+          if (!(await emelAhli(id)).includes(em)) { sendJSON(res, 404, { error: 'Ahli tidak dijumpai.' }); return; }
+          await buangAhli(id, em, 'tuan/puan dikeluarkan daripada pasukan oleh penyelaras', cur, cur.aset_nama);
+          await logAudit('tukar_teknikal', `Admin mengeluarkan ${em} daripada Pasukan Teknikal "${cur.tujuan}"`);
+          sendJSON(res, 200, { ok: true });
+          return;
+        }
+        if (!cur.pegawai_teknikal) { sendJSON(res, 400, { error: 'Tetapkan ketua pasukan teknikal dahulu.' }); return; }
+        const em = String(bodyForWrite.email || '').trim().toLowerCase();
+        const sedia = await emelAhli(id);
+        const sa = await semakAhliTeknikal([...sedia, em], cur.pegawai_teknikal, cur.mula, cur.tamat, id);
+        if (sa.error) { sendJSON(res, sa.bertindih ? 409 : 400, { error: sa.error }); return; }
+        if (sedia.includes(em)) { sendJSON(res, 400, { error: 'Pegawai itu sudah dalam pasukan.' }); return; }
+        await pool.query(`UPDATE tempahan SET perlu_teknikal = true, updated_at = $1 WHERE id = $2`, [new Date().toISOString(), id]);
+        await lantikAhli(id, em, cur, cur.aset_nama);
+        await logAudit('tukar_teknikal', `Admin menambah ${em} sebagai ahli Pasukan Teknikal "${cur.tujuan}"`);
+        sendJSON(res, 201, { ok: true });
+        return;
+      }
+
       // POST /api/admin/tempahan/:id/memo — hantar semula memo kepada pegawai teknikal
       const memoMatch = url.pathname.match(/^\/api\/admin\/tempahan\/([^/]+)\/memo$/);
       if (memoMatch && req.method === 'POST') {
@@ -3014,6 +3258,8 @@ const server = http.createServer(async (req, res) => {
           await notifyTeknikal(cur.pegawai_teknikal, cur, cur.aset_nama, `Program dibatalkan: ${sb.sebab}`);
           memoLater('batal', id, { pegawai: cur.pegawai_teknikal, sebabBatal: `${sebabAyat(sb.sebab)} (dibatalkan oleh penyelaras)` });
         }
+        for (const em of await emelAhli(id)) await notifyTeknikal(em, cur, cur.aset_nama, `Program dibatalkan: ${sb.sebab}`);
+        await memoSemuaAhli('batal', id, { sebabBatal: `${sebabAyat(sb.sebab)} (dibatalkan oleh penyelaras)` });
         sejarah(id, `Dibatalkan oleh penyelaras: ${sb.sebab}`, 'Admin');
         await logAudit('batal_tempahan', `Admin membatalkan tempahan ${cur.aset_nama} oleh ${cur.nama} (${cur.mula.replace('T', ' ')}, "${cur.tujuan}") — sebab: ${sb.sebab}`);
         sendJSON(res, 200, { ok: true });

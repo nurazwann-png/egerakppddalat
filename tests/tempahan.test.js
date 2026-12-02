@@ -532,3 +532,51 @@ bilikTest('admin books on behalf of staff, closes rooms on dates, and sees each 
   assert.deepEqual(sj.events.map(e => e.peristiwa.split(':')[0]), ['Tempahan dibuat', 'Dibatalkan oleh pemohon']);
   assert.ok([401, 403].includes((await call('GET', `/admin/tempahan/${own.data.id}/sejarah`)).status), 'admin only');
 });
+
+bilikTest('a large programme can have a technical team: lead plus up to 4 members, each confirms and is busy for other bookings', async () => {
+  const D = shift(today, 12);
+  const E = { email: 'tp.lima@egerak.test', nama: 'UJIAN TEKNIKAL LIMA', sektor: 'SP' };
+  await pool.query(`INSERT INTO staff (email, nama, jawatan, addedat, sektor) VALUES ($1,$2,'Juruteknik',$3,$4) ON CONFLICT DO NOTHING`,
+    [E.email, E.nama, new Date().toISOString(), E.sektor]);
+  try {
+    assert.equal((await call('POST', '/admin/pasukan-teknikal', { body: { email: E.email }, headers: H })).status, 201);
+    const base = { aset_id: bilikA.id, mula: `${D}T09:00`, tamat: `${D}T12:00`, tujuan: 'Konvensyen Besar Ujian', ...ROOM,
+      perlu_teknikal: true, bantuan_teknikal: 'PA dan siaran langsung', pegawai_teknikal: C.email };
+    assert.equal((await as(A).book({ ...base, ahli_teknikal: [C.email] })).status, 400, 'lead cannot also be a member');
+    assert.equal((await as(A).book({ ...base, ahli_teknikal: [B.email] })).status, 400, 'member must be in the team');
+    const bk = await as(A).book({ ...base, ahli_teknikal: [E.email] });
+    assert.equal(bk.status, 201);
+    const mine = (await as(A).mine()).data.find(t => t.id === bk.data.id);
+    assert.deepEqual(mine.ahli.map(m => m.nama), [E.nama]);
+    // ahli kini bertugas: tidak boleh ditugaskan ke program lain pada masa yang sama
+    const other = await as(B).book({ aset_id: bilikB.id, mula: `${D}T10:00`, tamat: `${D}T11:00`, tujuan: 'Lain', ...ROOM,
+      perlu_teknikal: true, bantuan_teknikal: 'PA', pegawai_teknikal: E.email });
+    assert.equal(other.status, 409);
+    // ahli nampak tugasan, sebagai ahli; boleh mengesahkan & muat turun memo
+    const tugas = (await call('GET', `/tempahan/tugasan-saya?email=${encodeURIComponent(E.email)}`)).data.find(t => t.id === bk.data.id);
+    assert.equal(tugas.peranan, 'ahli');
+    assert.equal(tugas.pasukan.length, 2);
+    assert.equal(tugas.teknikal_disahkan_at, null);
+    assert.equal((await call('POST', `/tempahan/${bk.data.id}/terima?email=${encodeURIComponent(E.email)}`, { body: {} })).status, 200);
+    const after = (await as(A).mine()).data.find(t => t.id === bk.data.id);
+    assert.ok(after.ahli[0].disahkan_at, 'member confirmation visible to applicant');
+    assert.equal(after.teknikal_disahkan_at, null, 'lead still unconfirmed');
+    assert.equal((await fetch(`${BASE}/tempahan/${bk.data.id}/memo.pdf?email=${encodeURIComponent(E.email)}`)).status, 200);
+    // memo menyenaraikan pasukan
+    const { buildMemo } = require('../server/memo');
+    const m = buildMemo('lantik', { t: { id: 'x', tujuan: 'X', mula: `${D}T09:00`, tamat: `${D}T12:00`, peralatan: [] }, aset: { nama: 'Bilik' },
+      pegawai: { nama: E.nama, sektor: 'SP' }, pemohon: { nama: A.nama, sektor: 'SPr' }, ketua: [],
+      pasukan: [{ nama: C.nama, ketua: true }, { nama: E.nama, ketua: false }] });
+    assert.ok(m.html.includes(`${C.nama} (Ketua Pasukan)`) && m.html.includes(E.nama));
+    // admin keluarkan ahli
+    assert.equal((await call('DELETE', `/admin/tempahan/${bk.data.id}/ahli/${encodeURIComponent(E.email)}`, { headers: H })).status, 200);
+    assert.equal((await as(A).mine()).data.find(t => t.id === bk.data.id).ahli.length, 0);
+    // admin tambah semula; had 4 ahli
+    assert.equal((await call('POST', `/admin/tempahan/${bk.data.id}/ahli`, { body: { email: E.email }, headers: H })).status, 201);
+    assert.equal((await as(A).book({ ...base, mula: `${D}T14:00`, tamat: `${D}T15:00`, ahli_teknikal: ['a@x.test', 'b@x.test', 'c@x.test', 'd@x.test', 'e@x.test'] })).status, 400);
+  } finally {
+    await pool.query(`DELETE FROM tempahan_ahli WHERE email = $1`, [E.email]);
+    await pool.query(`DELETE FROM pasukan_teknikal WHERE email = $1`, [E.email]);
+    await pool.query(`DELETE FROM staff WHERE email = $1`, [E.email]);
+  }
+});

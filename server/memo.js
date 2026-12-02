@@ -50,7 +50,7 @@ const N = s => [String(s), false];
  * aset: { nama }, pegawai: { nama, jawatan, sektor, email }, pemohon: { nama, jawatan, sektor, email },
  * ketua: [{ nama, jawatan, sektor }] — ketua sektor pegawai teknikal (penerima salinan; boleh lebih seorang)
  */
-function memoModel(kind, { t, aset, pegawai, pemohon, ketua, penandatangan }, opts = {}) {
+function memoModel(kind, { t, aset, pegawai, pemohon, ketua, penandatangan, pasukan }, opts = {}) {
   const program = String(t.tujuan || '').trim();
   const perkara = {
     lantik: `PENUGASAN SEBAGAI PASUKAN TEKNIKAL BAGI ${program}`,
@@ -97,6 +97,12 @@ function memoModel(kind, { t, aset, pegawai, pemohon, ketua, penandatangan }, op
     body.push({ type: 'butiran' });
     body.push({ type: 'para', runs: [N('Sehubungan dengan itu, tuan/puan '), B('ditugaskan sebagai Pasukan Teknikal'), N(' bagi program tersebut.'),
       ...(t.bantuan_teknikal ? [N(' Bentuk bantuan teknikal yang diperlukan ialah '), B(t.bantuan_teknikal), N('.')] : [])] });
+    // Pasukan lebih daripada seorang: senaraikan semua ahli (ketua ditanda)
+    const pas = Array.isArray(pasukan) ? pasukan.filter(p => p && p.nama) : [];
+    if (pas.length > 1) {
+      body.push({ type: 'para', runs: [N('Pasukan Teknikal bagi program ini terdiri daripada '), B(`${pas.length} orang pegawai`), N(' seperti berikut:')] });
+      body.push({ type: 'list', items: pas.map(p => `${String(p.nama).toUpperCase()}${p.ketua ? ' (Ketua Pasukan)' : ''}`) });
+    }
     if (alat.length) {
       body.push({ type: 'para', runs: [N('Tuan/Puan juga dimohon untuk membuat persediaan awal peralatan berikut di '), B(aset.nama), N(' sebelum program bermula:')] });
       body.push({ type: 'list', items: alat });
