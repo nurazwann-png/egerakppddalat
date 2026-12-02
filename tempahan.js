@@ -70,12 +70,12 @@ function tpRenderTypes(containerId, current, onPick, only) {
 function tpRenderGrid(tableId, { aset, bookings, week, jenis, clickable }) {
   const table = document.getElementById(tableId);
   const today = mytTodayStr();
-  const days = [0, 1, 2, 3, 4, 5, 6].map(n => tpAddDays(week, n));
+  const days = (jenis === 'bilik' ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 5, 6]).map(n => tpAddDays(week, n));
   const list = aset.filter(a => a.jenis === jenis && a.status !== 'tidak_aktif');
-  const head = `<thead><tr><th style="width:170px;">Aset</th>${days.map(d =>
-    `<th class="${d === today ? 'tp-today' : ''}">${TP_HARI[tpDow(d)].slice(0, 3)}<br>${d.slice(8, 10)}/${d.slice(5, 7)}</th>`).join('')}</tr></thead>`;
+  const head = `<thead><tr><th style="width:170px;">${jenis === 'bilik' ? 'Bilik' : 'Aset'}</th>${days.map(d =>
+    `<th class="${d === today ? 'tp-today' : ''} ${d < today ? 'tp-past' : ''}">${TP_HARI[tpDow(d)].slice(0, 3)}<span class="tp-th-date">${d.slice(8, 10)}</span></th>`).join('')}</tr></thead>`;
   if (!list.length) {
-    table.innerHTML = `${head}<tbody><tr><td colspan="8" class="tp-empty" style="text-align:center;">Tiada ${TP_JENIS[jenis].label.toLowerCase()} untuk ditempah. Admin boleh menambah aset dalam panel admin.</td></tr></tbody>`;
+    table.innerHTML = `${head}<tbody><tr><td colspan="${days.length + 1}" class="tp-empty" style="text-align:center;">Tiada ${TP_JENIS[jenis].label.toLowerCase()} untuk ditempah. Admin boleh menambah aset dalam panel admin.</td></tr></tbody>`;
     return;
   }
   const rows = list.map(a => {
@@ -88,21 +88,106 @@ function tpRenderGrid(tableId, { aset, bookings, week, jenis, clickable }) {
         .map(b => {
           const s = b.mula > dayStart ? b.mula.slice(11) : '00:00';
           const e = b.tamat < dayEnd ? b.tamat.slice(11) : '24:00';
-          const who = b.nama ? `${tpEsc(b.nama)}${b.sektor ? ` (${tpEsc(b.sektor)})` : ''}` : 'Ditempah';
-          return `<span class="tp-chip ${b.milik_saya ? 'tp-chip-mine' : ''}" title="${tpEsc(b.tujuan || '')}">${s}–${e}<br>${who}</span>`;
+          return tpChipHtml(b, s, e);
         }).join('');
       const canBook = clickable && a.status === 'aktif' && d >= today;
-      return `<td class="tp-cell ${d === today ? 'tp-today' : ''} ${canBook ? 'tp-cell-click' : ''}"
-        ${canBook ? `onclick="tpOpenForm({ aset_id: '${a.id}', jenis: '${a.jenis}', tarikh: '${d}' })" title="Tempah ${tpEsc(a.nama)} pada ${tpDate(d)}"` : ''}>${chips}</td>`;
+      // Bilik: papar slot kosong (dalam waktu tempahan, selepas masa persediaan/mengemas) yang boleh diklik
+      const dow = tpDow(d);
+      const free = canBook && a.jenis === 'bilik' && dow !== 0 && dow !== 6
+        ? tpSlotKosong(bookings.filter(b => b.aset_id === a.id && b.mula < dayEnd && b.tamat > dayStart), d)
+            .map(([s, e]) => `<button type="button" class="tp-free" onclick="event.stopPropagation();tpOpenForm({ aset_id: '${a.id}', jenis: 'bilik', tarikh: '${d}', masa_mula: '${s}', masa_tamat: '${e}' })" title="Slot kosong — tempah ${tpEsc(a.nama)} ${s}–${e}"><i class="fa-solid fa-plus"></i> ${s}–${e}</button>`).join('')
+        : '';
+      return `<td class="tp-cell ${d === today ? 'tp-today' : ''} ${d < today ? 'tp-past' : ''} ${canBook && a.jenis !== 'bilik' ? 'tp-cell-click' : ''}"
+        ${canBook && a.jenis !== 'bilik' ? `onclick="tpOpenForm({ aset_id: '${a.id}', jenis: '${a.jenis}', tarikh: '${d}' })" title="Tempah ${tpEsc(a.nama)} pada ${tpDate(d)}"` : ''}>${chips}${free}</td>`;
     }).join('');
     return `<tr><td class="tp-aset-cell"><div class="tp-aset-name">${tpEsc(a.nama)}${badge}</div>${meta ? `<div class="tp-aset-meta">${tpEsc(meta)}</div>` : ''}</td>${cells}</tr>`;
   }).join('');
   table.innerHTML = `${head}<tbody>${rows}</tbody>`;
 }
 
-function tpWeekLabel(week) {
-  return `${tpDate(week)} – ${tpDate(tpAddDays(week, 6))}`;
+// Slot kosong bilik pada satu hari: [mula, tamat] program yang masih boleh ditempah (minimum 30 minit)
+function tpSlotKosong(dayBookings, d) {
+  const w = tp.waktuBilik || { mula: '07:30', tamat: '17:00', sedia_minit: 30, kemas_minit: 15 };
+  const toMin = hm => parseInt(hm.slice(0, 2), 10) * 60 + parseInt(hm.slice(3, 5), 10);
+  const toHm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const gap = w.sedia_minit + w.kemas_minit;
+  let start = toMin(w.mula);
+  const end = toMin(w.tamat);
+  // Hari ini: slot bermula dari sekarang (dibundarkan ke 15 minit seterusnya)
+  if (d === mytTodayStr()) { const n = toMin(tpNowDt().slice(11)); start = Math.max(start, Math.ceil(n / 15) * 15); }
+  const busy = dayBookings.map(b => [b.mula.slice(0, 10) < d ? 0 : toMin(b.mula.slice(11)), b.tamat.slice(0, 10) > d ? 1440 : toMin(b.tamat.slice(11))])
+    .sort((x, y) => x[0] - y[0]);
+  const out = [];
+  let cur = start;
+  for (const [s, e] of busy) {
+    const until = Math.min(end, s - gap);
+    if (until - cur >= 30) out.push([toHm(cur), toHm(until)]);
+    cur = Math.max(cur, e + gap);
+  }
+  if (end - cur >= 30) out.push([toHm(cur), toHm(end)]);
+  return out;
 }
+
+function tpWeekLabel(week, jenis) {
+  return `${tpDate(week)} – ${tpDate(tpAddDays(week, jenis === 'bilik' ? 4 : 6))}`;
+}
+
+// Petak tempahan: masa, nama program dan sektor (nama pemohon dalam tooltip)
+function tpChipHtml(b, s, e) {
+  const who = b.nama ? `${b.nama}${b.sektor ? ` (${b.sektor})` : ''}` : '';
+  return `<span class="tp-chip ${b.milik_saya ? 'tp-chip-mine' : ''}" title="${tpEsc([b.tujuan, who].filter(Boolean).join(' — '))}">
+    <span class="tp-chip-time">${s}–${e}</span><b>${tpEsc(b.tujuan || 'Ditempah')}</b>${b.sektor ? `<span class="tp-chip-sek">${tpEsc(b.sektor)}</span>` : ''}</span>`;
+}
+
+// ── Tab dalaman e-Tempahan ──
+function tpSetPane(pane) {
+  tp.pane = pane;
+  document.querySelectorAll('#tp-content .tp-tab').forEach(b => {
+    const on = b.dataset.pane === pane;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  for (const k of ['tempah', 'saya', 'senarai']) {
+    const el = document.getElementById(`tp-pane-${k}`);
+    if (el) el.style.display = k === pane ? '' : 'none';
+  }
+}
+
+// ── Paparan harian (telefon): pilih hari, senarai bilik dengan tempahan & slot kosong ──
+function tpRenderDay() {
+  const strip = document.getElementById('tp-day-strip');
+  const box = document.getElementById('tp-day-rooms');
+  if (!strip || !box) return;
+  const today = mytTodayStr();
+  const days = [0, 1, 2, 3, 4].map(n => tpAddDays(tp.week, n));
+  // Hari lalai: hari ini, atau hari bekerja seterusnya jika waktu tempahan hari ini sudah tamat
+  const tamatHariIni = tpNowDt().slice(11) >= ((tp.waktuBilik || {}).tamat || '17:00');
+  if (!tp.hari || !days.includes(tp.hari)) tp.hari = days.find(d => d > today || (d === today && !tamatHariIni)) || days[days.length - 1];
+  strip.innerHTML = days.map(d => `<button type="button" role="tab" class="tp-day-btn ${d === tp.hari ? 'active' : ''} ${d < today ? 'past' : ''}"
+      aria-selected="${d === tp.hari}" onclick="tp.hari='${d}';tpRenderDay()">${TP_HARI[tpDow(d)].slice(0, 3)}<b>${d.slice(8, 10)}</b></button>`).join('');
+  const d = tp.hari;
+  const dayStart = d + 'T00:00', dayEnd = tpAddDays(d, 1) + 'T00:00';
+  const rooms = tp.aset.filter(a => a.jenis === 'bilik' && a.status !== 'tidak_aktif');
+  if (!rooms.length) { box.innerHTML = tpEmptyState('fa-door-closed', 'Tiada bilik untuk ditempah.'); return; }
+  box.innerHTML = rooms.map(a => {
+    const list = tp.tempahan.filter(b => b.aset_id === a.id && b.mula < dayEnd && b.tamat > dayStart).sort((x, y) => x.mula.localeCompare(y.mula));
+    const chips = list.map(b => tpChipHtml(b, b.mula > dayStart ? b.mula.slice(11) : '00:00', b.tamat < dayEnd ? b.tamat.slice(11) : '24:00')).join('');
+    const free = a.status === 'aktif' && d >= today
+      ? tpSlotKosong(list, d).map(([s, e]) => `<button type="button" class="tp-free" onclick="tpOpenForm({ aset_id: '${a.id}', jenis: 'bilik', tarikh: '${d}', masa_mula: '${s}', masa_tamat: '${e}' })">Kosong ${s}–${e} · Tempah</button>`).join('')
+      : '';
+    return `<div class="tp-day-room">
+      <div class="tp-day-room-name">${tpEsc(a.nama)}${a.status === 'penyelenggaraan' ? ' <span class="tp-badge tp-badge-warn">Penyelenggaraan</span>' : ''}</div>
+      <div class="tp-day-room-meta">${[a.butiran, a.kapasiti ? `${a.kapasiti} orang` : ''].filter(Boolean).map(tpEsc).join(' · ')}</div>
+      ${chips}${free || `<div class="tp-day-room-meta"><i class="fa-regular fa-clock"></i> ${d < today || (d === today && tamatHariIni) ? 'Waktu tempahan telah tamat.' : 'Tiada slot kosong.'}</div>`}
+    </div>`;
+  }).join('');
+}
+
+// Keadaan kosong yang memberi panduan
+function tpEmptyState(icon, text, cta) {
+  return `<div class="tp-empty-state"><i class="fa-solid ${icon}"></i><p>${text}</p>${cta || ''}</div>`;
+}
+const TP_CTA_TEMPAH = `<button type="button" class="tp-btn tp-btn-outline" onclick="tpSetPane('tempah');tpOpenForm()"><i class="fa-solid fa-plus"></i> Tempah bilik sekarang</button>`;
 
 // Status buka/tutup ditentukan oleh pelayan (TEMPAHAN_DIBUKA)
 let tpDibuka = null;
@@ -112,6 +197,7 @@ async function tpCheckOpen() {
     tpDibuka = !!(r.ok && r.data.dibuka);
     tp.jenisDibuka = (r.ok && r.data.jenis_dibuka) || [];
     tp.peralatanList = (r.ok && r.data.peralatan) || [];
+    tp.waktuBilik = (r.ok && r.data.waktu_bilik) || { mula: '07:30', tamat: '17:00', sedia_minit: 30, kemas_minit: 15 };
   }
   return tpDibuka;
 }
@@ -127,7 +213,8 @@ async function tpLoad() {
   if (!open) return;
   if (!tp.jenisDibuka.includes(tp.jenis)) tp.jenis = tp.jenisDibuka[0];
   document.getElementById('tp-soon-note').style.display = tp.jenisDibuka.length < 3 ? '' : 'none';
-  if (!tp.week) tp.week = tpMonday(mytTodayStr());
+  if (!tp.week) tp.week = tpThisWeek();
+  tpSetPane(tp.pane || 'tempah');
   const [aset, mine] = await Promise.all([tpApi('/aset'), tpApi('/tempahan/saya')]);
   tp.aset = aset.ok ? aset.data : [];
   tp.mine = mine.ok ? mine.data : [];
@@ -140,12 +227,17 @@ async function tpLoadWeek() {
   const r = await tpApi(`/tempahan?from=${tp.week}&to=${tpAddDays(tp.week, 6)}`);
   tp.tempahan = r.ok ? r.data : [];
   tpRenderTypes('tp-types', tp.jenis, 'tpSetJenis', tp.jenisDibuka);
-  document.getElementById('tp-week-label').textContent = tpWeekLabel(tp.week);
+  document.getElementById('tp-week-label').textContent = tpWeekLabel(tp.week, tp.jenis);
   tpRenderGrid('tp-grid', { aset: tp.aset, bookings: tp.tempahan, week: tp.week, jenis: tp.jenis, clickable: true });
+  tpRenderDay();
 }
 
 function tpSetJenis(j) { tp.jenis = j; tpLoadWeek(); }
-function tpShiftWeek(n) { tp.week = n === 0 ? tpMonday(mytTodayStr()) : tpAddDays(tp.week, n); tpLoadWeek(); }
+function tpThisWeek() {
+  const t = mytTodayStr(), dow = tpDow(t);
+  return tpMonday(dow === 0 || dow === 6 ? tpAddDays(t, 2) : t);
+}
+function tpShiftWeek(n) { tp.week = n === 0 ? tpThisWeek() : tpAddDays(tp.week, n); tp.hari = null; tpLoadWeek(); }
 
 function tpRenderMine() {
   const box = document.getElementById('tp-mine');
@@ -166,11 +258,13 @@ function tpRenderMine() {
       <button type="button" class="tp-btn tp-btn-outline" onclick="tpCancelBooking('${t.id}')"><i class="fa-solid fa-xmark"></i> Batal</button>` : '';
     const sub = [tpRange(t.mula, t.tamat), t.tujuan, t.destinasi, t.penumpang != null ? `${t.penumpang} orang` : '',
       t.mod_program ? TP_MOD[t.mod_program] : '',
-      t.aset_jenis === 'bilik' ? (t.perlu_teknikal ? `Teknikal: ${t.pegawai_teknikal_nama || '-'}` : 'Tanpa bantuan teknikal') : ''].filter(Boolean).map(tpEsc).join(' · ');
+      t.aset_jenis === 'bilik' ? (t.perlu_teknikal ? `Teknikal: ${t.pegawai_teknikal_nama || '-'}` : 'Tanpa bantuan teknikal') : '',
+      t.siri_id ? 'Tempahan berulang' : ''].filter(Boolean).map(tpEsc).join(' · ');
+    const sah = kind === 'akan' && t.perlu_teknikal && t.pegawai_teknikal ? tpSahBadge(t) : '';
     return `<div class="tp-mine-item">
       <div class="tp-mine-main">
         <div class="tp-mine-title"><i class="fa-solid ${j.icon}"></i> ${tpEsc(t.aset_nama)} ${badge}</div>
-        <div class="tp-mine-sub">${sub}</div>${warn}
+        <div class="tp-mine-sub">${sub} ${sah}</div>${warn}
         ${kind === 'akan' && t.konflik_pegawai ? `<div class="tp-konflik"><i class="fa-solid fa-triangle-exclamation"></i> Pegawai teknikal <strong>${tpEsc(t.pegawai_teknikal_nama || '')}</strong> kini ada pergerakan (${tpEsc(t.konflik_teks)}). Pegawai tersebut perlu mencari pengganti; anda juga boleh tekan <strong>Ubah</strong> untuk memilih pegawai lain.</div>` : ''}
         ${kind === 'batal' && t.sebab_batal ? `<div class="tp-sebab"><i class="fa-solid fa-ban"></i> Sebab: ${tpEsc(t.sebab_batal)}${t.dibatalkan_oleh === 'penyelaras' ? ' (oleh penyelaras)' : ''}</div>` : ''}
       </div>
@@ -178,7 +272,10 @@ function tpRenderMine() {
     </div>`;
   };
   let html = '';
-  html += `<div class="tp-mine-group">Akan datang</div>` + (upcoming.length ? upcoming.map(t => item(t, 'akan')).join('') : '<div class="tp-empty">Tiada tempahan akan datang.</div>');
+  const cnt = document.getElementById('tp-count-saya');
+  if (cnt) cnt.textContent = upcoming.length ? String(upcoming.length) : '';
+  html += `<div class="tp-mine-group">Akan datang</div>` + (upcoming.length ? upcoming.map(t => item(t, 'akan')).join('')
+    : tpEmptyState('fa-calendar-plus', 'Anda belum ada tempahan akan datang.', TP_CTA_TEMPAH));
   if (past.length) html += `<div class="tp-mine-group">Selesai</div>` + past.map(t => item(t, 'lepas')).join('');
   if (cancelled.length) html += `<div class="tp-mine-group">Dibatalkan</div>` + cancelled.map(t => item(t, 'batal')).join('');
   box.innerHTML = html;
@@ -206,6 +303,15 @@ function tpFillAsetOptions(selectedId) {
   document.getElementById('tp-f-tujuan').placeholder = isBilik ? 'Cth: Mesyuarat Pengurusan Kurikulum Bil. 4/2026' : 'Cth: Lawatan pemantauan ke SK Mukah';
   document.getElementById('tp-f-aset').previousElementSibling.textContent = isBilik ? 'Bilik' : 'Aset';
   document.querySelectorAll('#tp-form .tp-bilik-only').forEach(el => { el.style.display = isBilik ? '' : 'none'; });
+  document.querySelectorAll('#tp-form .tp-bukan-bilik').forEach(el => { el.style.display = isBilik ? 'none' : ''; });
+  if (document.getElementById('tp-form-overlay').style.display === 'flex') tpShowStep(1);
+  const w = tp.waktuBilik || { mula: '07:30', tamat: '17:00' };
+  for (const id of ['tp-f-masa-mula', 'tp-f-masa-tamat']) {
+    const el = document.getElementById(id);
+    el.min = isBilik ? w.mula : ''; el.max = isBilik ? w.tamat : '';
+  }
+  // Tempahan berulang hanya untuk tempahan bilik baharu
+  document.getElementById('tp-f-ulang-wrap').style.display = isBilik && !tp.editingId ? '' : 'none';
   tpSyncKapasiti();
 }
 
@@ -302,6 +408,9 @@ async function tpOpenForm(pre = {}, editingId = null) {
   document.getElementById('tp-f-destinasi').value = pre.destinasi || '';
   document.getElementById('tp-f-penumpang').value = pre.penumpang ?? '';
   document.getElementById('tp-f-catatan').value = pre.catatan || '';
+  document.getElementById('tp-f-ulang').value = (pre.ulang && pre.ulang.jenis) || 'tiada';
+  document.getElementById('tp-f-ulang-kali').value = (pre.ulang && pre.ulang.kali) || 2;
+  document.getElementById('tp-f-ulang-kali-wrap').style.display = pre.ulang && pre.ulang.jenis && pre.ulang.jenis !== 'tiada' ? '' : 'none';
   // Medan bilik
   const pem = document.getElementById('tp-f-pemohon');
   if (currentUserSession) {
@@ -322,12 +431,64 @@ async function tpOpenForm(pre = {}, editingId = null) {
   peg.dataset.want = pre.pegawai_teknikal || '';
   tpToggleTeknikal();
   document.getElementById('tp-form-overlay').style.display = 'flex';
+  tpShowStep(1);
   document.getElementById(pre.aset_id ? 'tp-f-masa-mula' : 'tp-f-jenis').focus();
 }
 function tpCloseForm() { document.getElementById('tp-form-overlay').style.display = 'none'; }
 
+// Langkah borang bilik: 1 Bilik & masa → 2 Program → 3 Pasukan Teknikal. Bukan bilik: satu halaman.
+function tpShowStep(n) {
+  const form = document.getElementById('tp-form');
+  const bilik = document.getElementById('tp-f-jenis').value === 'bilik';
+  tp.step = bilik ? n : 0;
+  form.dataset.cur = bilik ? String(n) : 'all';
+  document.getElementById('tp-steps').classList.toggle('tp-steps-off', !bilik);
+  document.querySelectorAll('#tp-steps li').forEach(li => {
+    const k = Number(li.dataset.s);
+    li.classList.toggle('active', k === n);
+    li.classList.toggle('done', k < n);
+  });
+  document.getElementById('tp-step-back').textContent = bilik && n > 1 ? 'Kembali' : 'Batal';
+  document.getElementById('tp-step-next').style.display = bilik && n < 3 ? '' : 'none';
+  document.getElementById('tp-step-submit').style.display = !bilik || n === 3 ? '' : 'none';
+  const modal = form.closest('.tp-modal');
+  if (modal) modal.scrollTop = 0;
+}
+// Semak medan pada satu langkah; pulangkan false dan tunjuk ralat jika tidak lengkap
+function tpValidateStep(n) {
+  const els = [...document.querySelectorAll(`#tp-form [data-step="${n}"] input, #tp-form [data-step="${n}"] select, #tp-form [data-step="${n}"] textarea`)]
+    .filter(el => el.closest('[data-step]').style.display !== 'none' && !el.closest('[style*="display: none"]'));
+  for (const el of els) {
+    if (!el.checkValidity()) { tpShowStep(n); el.reportValidity(); return false; }
+  }
+  const v = id => document.getElementById(id).value.trim();
+  if (n === 1) {
+    const w = tp.waktuBilik || { mula: '07:30', tamat: '17:00' };
+    if (v('tp-f-masa-mula') < w.mula || v('tp-f-masa-tamat') > w.tamat) {
+      tpShowStep(1); showToast('Bilik hanya boleh ditempah antara 7:30 pagi hingga 5:00 petang.', 'error'); document.getElementById('tp-f-masa-mula').focus(); return false;
+    }
+    if (v('tp-f-masa-tamat') <= v('tp-f-masa-mula')) { tpShowStep(1); showToast('Masa tamat mesti selepas masa mula.', 'error'); return false; }
+  }
+  if (n === 2) {
+    if (!tpRadio('tp-f-mod')) { tpShowStep(2); showToast('Sila pilih mod program (Bersemuka atau Hybrid).', 'error'); return false; }
+    const a = tp.aset.find(x => x.id === v('tp-f-aset'));
+    const pes = v('tp-f-penumpang');
+    if (a && a.kapasiti && pes !== '' && Number(pes) > a.kapasiti) {
+      tpShowStep(2); showToast(`${a.nama} memuatkan maksimum ${a.kapasiti} orang.`, 'error'); document.getElementById('tp-f-penumpang').focus(); return false;
+    }
+  }
+  return true;
+}
+function tpStepNext() { if (tp.step && tpValidateStep(tp.step)) tpShowStep(tp.step + 1); }
+function tpStepBack() { if (tp.step > 1) tpShowStep(tp.step - 1); else tpCloseForm(); }
+
 function tpFormSubmit(e) {
   e.preventDefault();
+  if (document.getElementById('tp-f-jenis').value === 'bilik') {
+    // Enter pada langkah awal = Seterusnya; hantar hanya selepas semua langkah lengkap
+    if (tp.step && tp.step < 3) { tpStepNext(); return; }
+    if (!tpValidateStep(1) || !tpValidateStep(2) || !tpValidateStep(3)) return;
+  } else if (!document.getElementById('tp-form').reportValidity()) return;
   const v = id => document.getElementById(id).value.trim();
   const draft = {
     aset_id: v('tp-f-aset'),
@@ -338,6 +499,22 @@ function tpFormSubmit(e) {
     penumpang: v('tp-f-penumpang') === '' ? null : Number(v('tp-f-penumpang')),
     catatan: v('tp-f-catatan'),
   };
+  if (v('tp-f-jenis') === 'bilik') {
+    // Bilik: hari yang sama, 7:30 pagi – 5:00 petang
+    draft.tamat = `${v('tp-f-tarikh-mula')}T${v('tp-f-masa-tamat')}`;
+    const w = tp.waktuBilik || { mula: '07:30', tamat: '17:00' };
+    if (v('tp-f-masa-mula') < w.mula || v('tp-f-masa-tamat') > w.tamat) {
+      showToast('Bilik hanya boleh ditempah antara 7:30 pagi hingga 5:00 petang.', 'error');
+      document.getElementById('tp-f-masa-mula').focus();
+      return;
+    }
+    const ulang = v('tp-f-ulang');
+    if (ulang !== 'tiada' && !tp.editingId) {
+      const kali = Number(v('tp-f-ulang-kali'));
+      if (!Number.isInteger(kali) || kali < 2 || kali > 20) { showToast('Bilangan ulang mesti antara 2 hingga 20 kali.', 'error'); return; }
+      draft.ulang = { jenis: ulang, kali };
+    }
+  }
   if (draft.tamat <= draft.mula) { showToast('Masa tamat mesti selepas masa mula.', 'error'); return; }
   const asetDipilih = tp.aset.find(x => x.id === draft.aset_id);
   if (asetDipilih && asetDipilih.kapasiti && draft.penumpang != null && draft.penumpang > asetDipilih.kapasiti) {
@@ -388,6 +565,7 @@ function tpRenderCard() {
   let html = `<table class="tp-summary">
     ${row(aset && aset.jenis === 'bilik' ? 'Bilik' : 'Aset', aset ? `<i class="fa-solid ${TP_JENIS[aset.jenis].icon}"></i> ${tpEsc(aset.nama)}` : '<em>Belum dipilih</em>')}
     ${row('Masa', tpEsc(masa) || '<em>Belum lengkap</em>')}
+    ${d.ulang ? row('Ulang', `<strong>${d.ulang.jenis === 'harian' ? 'Setiap hari bekerja' : 'Setiap minggu'}</strong>, ${d.ulang.kali} kali (setiap tarikh disemak; jika satu bertindih, tiada yang disimpan)`) : ''}
     ${row(aset && aset.jenis === 'bilik' ? 'Program' : 'Tujuan', tpEsc(d.tujuan) || '<em>Belum diisi</em>')}
     ${row('Destinasi', tpEsc(d.destinasi))}
     ${row(aset && aset.jenis === 'bilik' ? 'Peserta' : 'Penumpang', d.penumpang != null ? `${d.penumpang} orang` : '')}
@@ -465,7 +643,9 @@ async function tpConfirm() {
     return;
   }
   tpCloseCard();
-  showToast(editing ? 'Tempahan dikemaskini.' : `Tempahan ${r.data.aset?.nama || ''} disahkan.`, 'success');
+  showToast(editing ? 'Tempahan dikemaskini.'
+    : r.data.ids && r.data.ids.length > 1 ? `${r.data.ids.length} tempahan berulang ${r.data.aset?.nama || ''} disahkan.`
+    : `Tempahan ${r.data.aset?.nama || ''} disahkan.`, 'success');
   const saved = { ...tp.draft };
   tp.editingId = null;
   await tpLoad();
@@ -629,7 +809,7 @@ async function tpAdminLoadWeek() {
   const r = await tpApi(`/admin/tempahan?from=${w}&to=${tpAddDays(w, 6)}`, { admin: true });
   const bookings = (r.ok ? r.data : []).filter(b => b.status === 'aktif');
   tpRenderTypes('tp-admin-types', tp.admin.jenis, 'tpAdminSetJenis');
-  document.getElementById('tp-admin-week-label').textContent = tpWeekLabel(w);
+  document.getElementById('tp-admin-week-label').textContent = tpWeekLabel(w, tp.admin.jenis);
   tpRenderGrid('tp-admin-grid', { aset: tp.admin.aset, bookings, week: w, jenis: tp.admin.jenis, clickable: false });
 }
 function tpAdminSetJenis(j) { tp.admin.jenis = j; tpAdminLoadWeek(); }
@@ -793,23 +973,47 @@ async function tpRenderRoomStatus() {
   const rooms = tp.aset.filter(a => a.jenis === 'bilik' && a.status !== 'tidak_aktif');
   if (!rooms.length) { box.innerHTML = ''; return; }
   const today = mytTodayStr();
-  const r = await tpApi(`/tempahan?from=${today}&to=${tpAddDays(today, 1)}`);
+  const r = await tpApi(`/tempahan?from=${today}&to=${tpAddDays(today, 10)}`);
   const all = r.ok ? r.data : [];
   const now = tpNowDt();
+  const kerja = d => { const w = tpDow(d); return w !== 0 && w !== 6; };
+  const slotHari = (a, d) => tpSlotKosong(all.filter(b => b.aset_id === a.id && b.mula < tpAddDays(d, 1) + 'T00:00' && b.tamat > d + 'T00:00'), d);
+  const hariLabel = d => d === tpAddDays(today, 1) ? 'Esok' : `${TP_HARI[tpDow(d)]} ${tpDate(d)}`;
   box.innerHTML = rooms.map(a => {
     const mine = all.filter(b => b.aset_id === a.id).sort((x, y) => x.mula.localeCompare(y.mula));
     const cur = mine.find(b => b.mula <= now && b.tamat > now);
-    const next = mine.find(b => b.mula > now && b.mula.slice(0, 10) === today);
-    const sub = cur
-      ? `Sedang digunakan: ${tpEsc(cur.tujuan)} hingga ${cur.tamat.slice(11)}${cur.tamat.slice(0, 10) !== today ? ` (${tpDate(cur.tamat.slice(0, 10))})` : ''}`
-      : next ? `Kosong sekarang. Seterusnya ${next.mula.slice(11)}: ${tpEsc(next.tujuan)}` : 'Kosong sepanjang hari ini.';
     const maint = a.status === 'penyelenggaraan';
-    return `<div class="tp-room ${cur || maint ? 'busy' : 'free'}">
-      <div class="tp-room-name">${tpEsc(a.nama)} ${maint ? '<span class="tp-badge tp-badge-warn">Penyelenggaraan</span>'
-        : cur ? '<span class="tp-badge tp-badge-busy">Ditempah</span>' : '<span class="tp-badge tp-badge-ok">Tersedia</span>'}</div>
+    const slots = kerja(today) ? slotHari(a, today) : [];
+    // Slot kosong seterusnya pada hari bekerja berikutnya jika hari ini sudah tiada slot
+    let nextTxt = '';
+    let nextPre = null;
+    if (!slots.length && !maint) {
+      for (let i = 1; i <= 10; i++) {
+        const d = tpAddDays(today, i);
+        if (!kerja(d)) continue;
+        const sl = slotHari(a, d);
+        if (sl.length) { nextTxt = `${hariLabel(d)}, ${sl[0][0]}–${sl[0][1]}`; nextPre = { tarikh: d, masa_mula: sl[0][0], masa_tamat: sl[0][1] }; break; }
+      }
+    }
+    const tutup = !maint && !cur && !slots.length;
+    const badge = maint ? '<span class="tp-badge tp-badge-warn">Penyelenggaraan</span>'
+      : cur ? '<span class="tp-badge tp-badge-busy">Sedang digunakan</span>'
+      : tutup ? '<span class="tp-badge tp-badge-off">Tutup hari ini</span>'
+      : '<span class="tp-badge tp-badge-ok">Tersedia</span>';
+    const nowTxt = cur
+      ? `<div class="tp-room-now"><i class="fa-solid fa-circle-play" style="color:#dc2626;"></i> ${tpEsc(cur.tujuan)} · hingga ${cur.tamat.slice(11)}</div>`
+      : tutup
+        ? `<div class="tp-room-now"><i class="fa-regular fa-clock"></i> ${kerja(today) && now.slice(11) >= (tp.waktuBilik || {}).tamat ? 'Waktu tempahan hari ini telah tamat.' : kerja(today) ? 'Penuh hari ini.' : 'Tiada tempahan pada hujung minggu.'}</div>`
+        : '';
+    const slotHtml = slots.length && !maint
+      ? `<div class="tp-room-slots">${slots.slice(0, 3).map(([s1, e1]) => `<button type="button" class="tp-free" onclick="tpOpenForm({ aset_id: '${a.id}', jenis: 'bilik', tarikh: '${today}', masa_mula: '${s1}', masa_tamat: '${e1}' })">Kosong ${s1}–${e1}</button>`).join('')}</div>`
+      : nextTxt ? `<div class="tp-room-next"><i class="fa-solid fa-forward"></i> Slot seterusnya: <strong>${tpEsc(nextTxt)}</strong></div>` : '';
+    const pre = slots.length ? { tarikh: today, masa_mula: slots[0][0], masa_tamat: slots[0][1] } : nextPre || { tarikh: today };
+    return `<div class="tp-room ${maint || cur ? 'busy' : tutup ? 'closed' : 'free'}">
+      <div class="tp-room-name">${tpEsc(a.nama)} ${badge}</div>
       <div class="tp-room-sub">${[a.butiran, a.kapasiti ? `${a.kapasiti} orang` : ''].filter(Boolean).map(tpEsc).join(' · ')}</div>
-      <div class="tp-room-sub">${sub}</div>
-      ${!maint && currentUserSession ? `<button type="button" class="tp-btn tp-btn-outline tp-room-book" onclick="tpOpenForm({ aset_id: '${a.id}', jenis: 'bilik', tarikh: '${today}' })"><i class="fa-solid fa-plus"></i> Tempah</button>` : ''}
+      ${nowTxt}${slotHtml}
+      ${!maint && currentUserSession ? `<button type="button" class="tp-btn tp-btn-outline tp-room-book" onclick='tpOpenForm(${JSON.stringify({ aset_id: a.id, jenis: 'bilik', ...pre })})'><i class="fa-solid fa-plus"></i> Tempah</button>` : ''}
     </div>`;
   }).join('');
 }
@@ -841,7 +1045,7 @@ const tpAlat = b => [...(b.peralatan || []), b.peralatan_lain].filter(Boolean);
 
 function tpRenderBookings(containerId, rows, aset, { admin }) {
   const box = document.getElementById(containerId);
-  if (!rows.length) { box.innerHTML = '<div class="tp-empty">Tiada tempahan bilik bagi penapis ini.</div>'; return; }
+  if (!rows.length) { box.innerHTML = tpEmptyState('fa-calendar-xmark', 'Tiada tempahan bilik bagi penapis ini.', admin ? '' : TP_CTA_TEMPAH); return; }
   const now = tpNowDt();
   box.innerHTML = rows.map(b => {
     const row = (k, v) => v ? `<div class="tp-book-row"><span>${k}</span><span>${v}</span></div>` : '';
@@ -870,6 +1074,7 @@ function tpRenderBookings(containerId, rows, aset, { admin }) {
       ${row('Mod / peserta', [b.mod_program ? TP_MOD[b.mod_program] : '', b.penumpang != null ? `${b.penumpang} orang` : ''].filter(Boolean).join(' · '))}
       ${row('Peralatan', alat.map(x => `<span class="tp-tag">${tpEsc(x)}</span>`).join(''))}
       ${row('Teknikal', tek)}
+      ${b.perlu_teknikal && b.pegawai_teknikal && b.tamat > now ? row('Pengesahan', tpSahBadge(b)) : ''}
       ${admin && b.konflik_pegawai ? `<div class="tp-konflik"><i class="fa-solid fa-triangle-exclamation"></i> <strong>Menunggu pengganti:</strong> pegawai teknikal ada pergerakan (${tpEsc(b.konflik_teks)}). Tukar pegawai di bawah jika perlu.</div>` : ''}
       ${admin && b.pegawai_teknikal ? row('Ruj. memo', b.ruj_memo ? tpEsc(b.ruj_memo) : '<em>Rujukan sistem</em>') : ''}
       ${admin && b.pegawai_teknikal ? row('Tandatangan', tpEsc(b.penandatangan_nama || '') || '<em>Pemohon</em>') : ''}
@@ -887,7 +1092,7 @@ function tpRenderBookings(containerId, rows, aset, { admin }) {
 function tpRenderTech(containerId, rows, aset) {
   const box = document.getElementById(containerId);
   const withNeeds = rows.filter(b => b.pegawai_teknikal_nama || b.perlu_teknikal || tpAlat(b).length);
-  if (!withNeeds.length) { box.innerHTML = '<div class="tp-empty">Tiada tugasan teknikal atau peralatan bagi penapis ini.</div>'; return; }
+  if (!withNeeds.length) { box.innerHTML = tpEmptyState('fa-screwdriver-wrench', 'Tiada tugasan teknikal atau peralatan bagi penapis ini.'); return; }
   const groups = new Map();
   for (const b of withNeeds) {
     const key = b.pegawai_teknikal_nama || (b.perlu_teknikal ? 'Pegawai belum ditetapkan' : 'Persediaan peralatan sahaja (tiada pegawai bertugas)');
@@ -1137,6 +1342,12 @@ async function tpLoadTugasanSaya() {
         ${row('Bantuan', tpEsc(b.bantuan_teknikal))}
         ${row('Peralatan', alat.map(x => `<span class="tp-tag">${tpEsc(x)}</span>`).join(''))}
         ${row('Ruj. memo', tpEsc(b.ruj_memo))}
+        <div class="tp-tugasan-actions">
+          ${b.teknikal_disahkan_at
+            ? tpSahBadge(b)
+            : `<button type="button" class="tp-btn" style="background:#16a34a;color:#fff;border-color:#16a34a;" onclick="tpTerimaTugasan('${b.id}', this)"><i class="fa-solid fa-circle-check"></i> Terima tugasan</button>`}
+          <button type="button" class="tp-btn tp-btn-outline" onclick="tpMemoPdfSaya('${b.id}', this)"><i class="fa-solid fa-file-pdf"></i> Muat turun memo PDF</button>
+        </div>
         ${b.konflik_pegawai
           ? `<div class="tp-konflik"><i class="fa-solid fa-triangle-exclamation"></i> <strong>Anda ada pergerakan pada masa program</strong> (${tpEsc(b.konflik_teks)}). Sila cari pengganti.<br>
               <button type="button" class="tp-btn tp-btn-outline" onclick="tpBukaGantiId('${b.id}')"><i class="fa-solid fa-people-arrows"></i> Cari pengganti</button></div>`
@@ -1321,4 +1532,36 @@ async function tpAdminRemoveKetuaJabatan(email) {
   if (!r.ok) { showToast(r.data.error || 'Gagal membuang.', 'error'); return; }
   showToast('Dibuang daripada senarai penandatangan.', 'success');
   tpAdminLoadTeknikal();
+}
+
+
+// ── Pengesahan tugasan Pasukan Teknikal & memo PDF untuk pegawai ───────────
+function tpSahBadge(b) {
+  if (b.teknikal_disahkan_at) {
+    const m = tpUtcToMyt(b.teknikal_disahkan_at);
+    return `<span class="tp-sah tp-sah-ok" title="Disahkan ${tpEsc(tpDate(m.slice(0, 10)))} ${tpEsc(m.slice(11, 16))}"><i class="fa-solid fa-circle-check"></i> Tugasan disahkan</span>`;
+  }
+  return '<span class="tp-sah tp-sah-belum"><i class="fa-solid fa-hourglass-half"></i> Belum disahkan oleh pegawai teknikal</span>';
+}
+async function tpTerimaTugasan(id, btn) {
+  btn.disabled = true;
+  const r = await tpApi(`/tempahan/${encodeURIComponent(id)}/terima`, { method: 'POST', body: {} });
+  btn.disabled = false;
+  if (!r.ok) { showToast(r.data.error || 'Gagal mengesahkan tugasan.', 'error'); return; }
+  showToast('Terima kasih. Tugasan disahkan dan pemohon telah dimaklumkan.', 'success');
+  tpLoadTugasanSaya();
+}
+async function tpMemoPdfSaya(id, btn) {
+  btn.disabled = true;
+  try {
+    const email = currentUserSession ? currentUserSession.email : '';
+    const res = await fetch(`${API_BASE}/tempahan/${encodeURIComponent(id)}/memo.pdf?email=${encodeURIComponent(email)}`);
+    if (!res.ok) { showToast('Gagal memuat turun memo.', 'error'); return; }
+    const blob = await res.blob();
+    const name = (res.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/);
+    const url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement('a'), { href: url, download: name ? name[1] : 'Memo_Pasukan_Teknikal.pdf' });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } finally { btn.disabled = false; }
 }

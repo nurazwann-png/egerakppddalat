@@ -1739,6 +1739,100 @@
     .tp-tugasan-when { color:#b45309; font-weight:600; }
     .tp-badge-today { background:#fde68a; color:#92400e; }
     .tp-batal-opts { display:flex; flex-direction:column; gap:2px; }
+    /* ── e-Tempahan: reka bentuk baharu ── */
+    .tp-hero { position:relative; border-radius:18px; padding:20px 22px 16px; margin-bottom:1.1rem; color:#fff; overflow:hidden;
+      background:linear-gradient(135deg, var(--primary-blue) 0%, color-mix(in srgb, var(--primary-blue) 62%, #0f172a) 100%);
+      box-shadow:0 10px 30px rgba(var(--sector-rgb,37,99,235),0.25); }
+    .tp-hero::after { content:''; position:absolute; right:-60px; top:-60px; width:220px; height:220px; border-radius:50%; background:rgba(255,255,255,0.08); pointer-events:none; }
+    .tp-hero-top { display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap; position:relative; z-index:1; }
+    .tp-hero-title { display:flex; gap:14px; align-items:flex-start; min-width:0; flex:1 1 300px; }
+    .tp-hero-icon { width:46px; height:46px; border-radius:14px; background:rgba(255,255,255,0.18); display:flex; align-items:center; justify-content:center; font-size:1.25rem; flex-shrink:0; }
+    .tp-hero h2 { margin:0; font-family:'Outfit',sans-serif; font-size:1.35rem; font-weight:800; color:#fff; letter-spacing:-0.01em; }
+    .tp-hero p { margin:3px 0 0; font-size:0.82rem; color:rgba(255,255,255,0.85); line-height:1.45; }
+    .tp-hero .tp-soon-note { color:#fde68a !important; }
+    .tp-cta { border:none; border-radius:12px; padding:11px 18px; background:#fff; color:var(--primary-blue); font-weight:800; font-size:0.88rem; cursor:pointer; font-family:inherit; display:inline-flex; align-items:center; gap:8px; box-shadow:0 6px 16px rgba(0,0,0,0.15); transition:transform .15s; }
+    .tp-cta:hover { transform:translateY(-1px); }
+    .tp-hero .tp-ejen { position:relative; z-index:1; margin:14px 0 8px; border:none; background:rgba(255,255,255,0.97); box-shadow:0 4px 14px rgba(0,0,0,0.12); border-radius:12px; }
+    .tp-hero .tp-ejen input { color:#0f172a; }
+    .tp-hero-meta { position:relative; z-index:1; font-size:0.74rem; color:rgba(255,255,255,0.85); }
+    .tp-tabs { display:flex; gap:4px; padding:4px; border-radius:14px; background:var(--bg-table-header, #f1f5f9); border:1px solid var(--border-color); margin-bottom:1rem; overflow-x:auto; }
+    .tp-tab { flex:1 0 auto; display:inline-flex; align-items:center; justify-content:center; gap:7px; padding:9px 14px; border:none; border-radius:10px; background:transparent; color:var(--text-muted); font-weight:700; font-size:0.84rem; cursor:pointer; font-family:inherit; white-space:nowrap; }
+    .tp-tab.active { background:var(--bg-card); color:var(--primary-blue); box-shadow:0 2px 8px rgba(15,23,42,0.08); }
+    .tp-tab-count { min-width:20px; padding:1px 7px; border-radius:99px; background:var(--primary-blue); color:#fff; font-size:0.68rem; }
+    .tp-tab-count:empty { display:none; }
+    .tp-icon-btn { width:34px; height:34px; border-radius:10px; border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main); cursor:pointer; display:inline-flex; align-items:center; justify-content:center; }
+    .tp-icon-btn:hover { border-color:var(--primary-blue); color:var(--primary-blue); }
+    .tp-room { border-radius:14px; padding:14px 16px; gap:6px; box-shadow:0 2px 10px rgba(15,23,42,0.05); transition:box-shadow .15s, transform .15s; }
+    .tp-room:hover { box-shadow:0 6px 18px rgba(15,23,42,0.09); transform:translateY(-1px); }
+    .tp-room.closed { border-left:4px solid #94a3b8; }
+    .tp-room-now { font-size:0.78rem; font-weight:600; color:var(--text-main); }
+    .tp-room-slots { display:flex; gap:6px; flex-wrap:wrap; }
+    .tp-room-slots .tp-free { width:auto; margin:0; }
+    .tp-room-next { font-size:0.74rem; color:var(--text-muted); }
+    .tp-grid-wrap { border-radius:14px; border:1px solid var(--border-color); overflow:auto; }
+    .tp-grid { min-width:720px; }
+    .tp-grid th, .tp-grid td { border:none; border-bottom:1px solid var(--border-color); border-left:1px solid var(--border-color); }
+    .tp-grid th { padding:10px 6px; font-size:0.72rem; letter-spacing:.02em; }
+    .tp-grid th .tp-th-date { display:block; font-size:1rem; font-weight:800; color:var(--text-main); }
+    .tp-grid th.tp-today .tp-th-date { color:#fff; background:var(--primary-blue); border-radius:8px; display:block; width:max-content; margin:2px auto 0; padding:1px 8px; }
+    .tp-grid .tp-free { white-space:nowrap; text-align:center; }
+    .tp-grid td.tp-past, .tp-grid th.tp-past { opacity:0.45; }
+    .tp-chip { border-radius:8px; padding:5px 7px; background:#f8fafc; border:1px solid #e2e8f0; border-left:3px solid #94a3b8; }
+    .tp-chip b { display:block; color:var(--text-main); font-size:0.72rem; line-height:1.3; }
+    .tp-chip .tp-chip-time { font-weight:700; color:#475569; font-size:0.68rem; }
+    .tp-chip .tp-chip-sek { display:inline-block; margin-top:2px; font-size:0.62rem; font-weight:700; color:#64748b; }
+    .tp-chip-mine { background:#eff6ff; border-color:#bfdbfe; border-left-color:var(--primary-blue); }
+    .tp-free { border-radius:8px; padding:5px 7px; font-size:0.68rem; }
+    .tp-legend { display:flex; gap:16px; flex-wrap:wrap; font-size:0.74rem; color:var(--text-muted); margin:10px 2px 0; }
+    .tp-dot { display:inline-block; width:10px; height:10px; border-radius:3px; vertical-align:-1px; margin-right:4px; }
+    .tp-dot-free { background:#d1fae5; border:1px dashed #10b981; }
+    .tp-dot-busy { background:#f1f5f9; border-left:3px solid #94a3b8; }
+    .tp-dot-mine { background:#eff6ff; border-left:3px solid var(--primary-blue); }
+    .tp-day-view { display:none; }
+    .tp-day-strip { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin-bottom:10px; }
+    .tp-day-btn { border:1px solid var(--border-color); background:var(--bg-card); border-radius:12px; padding:7px 0; cursor:pointer; font-family:inherit; color:var(--text-muted); font-size:0.68rem; font-weight:700; text-align:center; }
+    .tp-day-btn b { display:block; font-size:1.05rem; color:var(--text-main); }
+    .tp-day-btn.active { background:var(--primary-blue); border-color:var(--primary-blue); color:rgba(255,255,255,0.85); }
+    .tp-day-btn.active b { color:#fff; }
+    .tp-day-btn.past { opacity:0.45; }
+    .tp-day-rooms { display:flex; flex-direction:column; gap:10px; }
+    .tp-day-room { border:1px solid var(--border-color); border-radius:14px; padding:12px 14px; background:var(--bg-card); display:flex; flex-direction:column; gap:6px; }
+    .tp-day-room-name { font-weight:800; font-size:0.9rem; color:var(--text-main); }
+    .tp-day-room-meta { font-size:0.72rem; color:var(--text-muted); }
+    .tp-day-room .tp-chip, .tp-day-room .tp-free { margin:0; }
+    .tp-empty-state { text-align:center; padding:2rem 1rem; border:1.5px dashed var(--border-color); border-radius:16px; color:var(--text-muted); grid-column:1 / -1; }
+    .tp-empty-state i { font-size:1.8rem; color:var(--primary-blue); opacity:0.5; display:block; margin-bottom:8px; }
+    .tp-empty-state p { margin:0 0 12px; font-size:0.85rem; }
+    .tp-steps { display:flex; gap:6px; list-style:none; padding:0; margin:0 0 14px; counter-reset:none; }
+    .tp-steps li { flex:1; display:flex; align-items:center; gap:7px; padding:8px 10px; border-radius:10px; background:var(--bg-table-header, #f1f5f9); color:var(--text-muted); font-size:0.74rem; font-weight:700; }
+    .tp-steps li span { width:22px; height:22px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; background:var(--border-color); color:var(--text-main); font-size:0.72rem; flex-shrink:0; }
+    .tp-steps li.active { background:color-mix(in srgb, var(--primary-blue) 12%, transparent); color:var(--primary-blue); }
+    .tp-steps li.active span, .tp-steps li.done span { background:var(--primary-blue); color:#fff; }
+    .tp-steps.tp-steps-off { display:none; }
+    #tp-form[data-cur="1"] [data-step="2"], #tp-form[data-cur="1"] [data-step="3"],
+    #tp-form[data-cur="2"] [data-step="1"], #tp-form[data-cur="2"] [data-step="3"],
+    #tp-form[data-cur="3"] [data-step="1"], #tp-form[data-cur="3"] [data-step="2"] { display:none !important; }
+    @media (max-width: 640px) {
+      .tp-hero { padding:16px; border-radius:16px; }
+      .tp-hero h2 { font-size:1.15rem; }
+      .tp-cta { width:100%; justify-content:center; }
+      .tp-grid-wrap { display:none; }
+      .tp-day-view { display:block; }
+      .tp-tab { flex:1 1 auto; font-size:0.76rem; padding:8px 6px; }
+      .tp-tab i, .tp-tab .tp-long { display:none; }
+      /* Paparan harian sudah menunjukkan status setiap bilik */
+      .tp-bilik-status { display:none; }
+      .tp-steps li { font-size:0; gap:0; justify-content:center; }
+      .tp-steps li span { font-size:0.72rem; }
+      .tp-steps li.active { font-size:0.72rem; gap:6px; }
+    }
+    .tp-ulang { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:10px; }
+    .tp-free { display:block; margin-top:4px; padding:3px 6px; border-radius:6px; background:#ecfdf5; border:1px dashed #6ee7b7; color:#047857; font-size:0.68rem; font-weight:600; cursor:pointer; text-align:left; width:100%; }
+    .tp-free:hover { background:#d1fae5; }
+    .tp-sah { display:inline-flex; align-items:center; gap:5px; font-size:0.72rem; font-weight:700; padding:2px 9px; border-radius:20px; }
+    .tp-sah-ok { background:#dcfce7; color:#166534; }
+    .tp-sah-belum { background:#fef3c7; color:#92400e; }
+    .tp-tugasan-actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:4px; }
     .tp-auto-label { display:inline-flex; align-items:center; gap:5px; font-size:0.66rem; font-weight:800; letter-spacing:.06em; text-transform:uppercase; padding:3px 9px; border-radius:20px; margin-bottom:8px; }
     .tp-tugasan .tp-auto-label { background:#d97706; color:#fff; }
     .tp-tugasan-arahan { font-size:0.8rem; color:#78350f; background:#fef3c7; border-radius:8px; padding:8px 10px; margin:0 0 6px; line-height:1.45; }
@@ -3537,63 +3631,90 @@
           <p class="tp-cs-sub">Buat masa ini, sila teruskan tempahan melalui kaedah sedia ada.</p>
         </div>
         <div id="tp-content" style="display:none;">
-        <div class="tp-head-row">
-          <div>
-            <h2 class="analysis-title" style="margin:0;"><i class="fa-solid fa-calendar-check"></i> e-Tempahan Bilik</h2>
-            <p class="tp-hint" style="margin:4px 0 0;" id="tp-intro">Tempah bilik dan mohon sokongan Pasukan Teknikal. Tempahan disahkan serta-merta jika bilik dan pegawai teknikal masih kosong.</p>
-            <p class="tp-hint tp-soon-note" id="tp-soon-note" style="display:none;"><i class="fa-solid fa-hourglass-half"></i> Tempahan kenderaan dan bot akan dibuka pada 2027.</p>
+        <!-- Kepala: tajuk, Ejen & tempahan baharu -->
+        <div class="tp-hero">
+          <div class="tp-hero-top">
+            <div class="tp-hero-title">
+              <span class="tp-hero-icon"><i class="fa-solid fa-door-open"></i></span>
+              <div>
+                <h2>e-Tempahan Bilik</h2>
+                <p id="tp-intro">Tempah bilik PPD dan mohon sokongan Pasukan Teknikal. Disahkan serta-merta jika slot masih kosong.</p>
+                <p class="tp-soon-note" id="tp-soon-note" style="display:none;"><i class="fa-solid fa-hourglass-half"></i> Tempahan kenderaan dan bot akan dibuka pada 2027.</p>
+              </div>
+            </div>
+            <button type="button" class="tp-cta" onclick="tpOpenForm()"><i class="fa-solid fa-plus"></i> Tempahan Baharu</button>
           </div>
-          <button type="button" class="submit-btn" style="margin-top:0;width:auto;padding:10px 18px;" onclick="tpOpenForm()"><i class="fa-solid fa-plus"></i> Tempahan Baharu</button>
+          <div class="tp-ejen">
+            <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+            <label for="tp-ejen-input" class="tp-sr">Tempah dengan Ejen</label>
+            <input id="tp-ejen-input" type="text" maxlength="500" autocomplete="off"
+              placeholder="Taip ringkas, cth: Bilik Mutiara Khamis 9–12 pagi, mesyuarat SPS, 20 orang"
+              onkeydown="if(event.key==='Enter'){event.preventDefault();tpEjenParse();}">
+            <button type="button" id="tp-ejen-btn" onclick="tpEjenParse()">Sediakan</button>
+          </div>
+          <div class="tp-hero-meta"><i class="fa-regular fa-clock"></i> Waktu tempahan 7:30 pagi – 5:00 petang (Isnin–Jumaat) · bilik disekat 30 minit sebelum & 15 minit selepas program</div>
         </div>
 
-        <div id="tp-bilik-status" class="tp-bilik-status" aria-live="polite"></div>
-
-        <div class="tp-ejen">
-          <i class="fa-solid fa-robot" aria-hidden="true"></i>
-          <label for="tp-ejen-input" class="tp-sr">Tempah dengan Ejen</label>
-          <input id="tp-ejen-input" type="text" maxlength="500" autocomplete="off"
-            placeholder="Cth: Tempah Bilik Mutiara Khamis 9 pagi–12 tengah hari, mesyuarat SPS, 20 orang"
-            onkeydown="if(event.key==='Enter'){event.preventDefault();tpEjenParse();}">
-          <button type="button" id="tp-ejen-btn" onclick="tpEjenParse()">Sediakan</button>
+        <!-- Tab dalaman -->
+        <div class="tp-tabs" role="tablist" aria-label="Bahagian e-Tempahan">
+          <button type="button" role="tab" class="tp-tab active" data-pane="tempah" onclick="tpSetPane('tempah')"><i class="fa-solid fa-calendar-days"></i> Tempah</button>
+          <button type="button" role="tab" class="tp-tab" data-pane="saya" onclick="tpSetPane('saya')"><i class="fa-solid fa-list-check"></i> Tempahan Saya <span class="tp-tab-count" id="tp-count-saya"></span></button>
+          <button type="button" role="tab" class="tp-tab" data-pane="senarai" onclick="tpSetPane('senarai')"><i class="fa-solid fa-table-list"></i> Senarai<span class="tp-long"> & Teknikal</span></button>
         </div>
 
-        <div class="tp-toolbar">
-          <div class="tp-types" id="tp-types"></div>
-          <div class="tp-weeknav">
-            <button type="button" class="tp-btn tp-btn-outline" onclick="tpShiftWeek(-7)" aria-label="Minggu sebelum"><i class="fa-solid fa-chevron-left"></i></button>
-            <span id="tp-week-label" class="tp-week-label"></span>
-            <button type="button" class="tp-btn tp-btn-outline" onclick="tpShiftWeek(7)" aria-label="Minggu seterusnya"><i class="fa-solid fa-chevron-right"></i></button>
-            <button type="button" class="tp-btn tp-btn-outline" onclick="tpShiftWeek(0)">Minggu ini</button>
+        <!-- Tab: Tempah -->
+        <div class="tp-pane" id="tp-pane-tempah">
+          <div id="tp-bilik-status" class="tp-bilik-status" aria-live="polite"></div>
+          <div class="tp-toolbar">
+            <div class="tp-types" id="tp-types"></div>
+            <div class="tp-weeknav">
+              <button type="button" class="tp-icon-btn" onclick="tpShiftWeek(-7)" aria-label="Minggu sebelum"><i class="fa-solid fa-chevron-left"></i></button>
+              <span id="tp-week-label" class="tp-week-label"></span>
+              <button type="button" class="tp-icon-btn" onclick="tpShiftWeek(7)" aria-label="Minggu seterusnya"><i class="fa-solid fa-chevron-right"></i></button>
+              <button type="button" class="tp-btn tp-btn-outline" onclick="tpShiftWeek(0)">Minggu ini</button>
+            </div>
+          </div>
+          <div class="table-container tp-grid-wrap"><table class="tp-grid" id="tp-grid"></table></div>
+          <!-- Paparan harian (telefon) -->
+          <div class="tp-day-view" id="tp-day-view">
+            <div class="tp-day-strip" id="tp-day-strip" role="tablist" aria-label="Pilih hari"></div>
+            <div id="tp-day-rooms" class="tp-day-rooms"></div>
+          </div>
+          <div class="tp-legend">
+            <span><span class="tp-dot tp-dot-free"></span> Slot kosong (klik untuk tempah)</span>
+            <span><span class="tp-dot tp-dot-busy"></span> Ditempah</span>
+            <span><span class="tp-dot tp-dot-mine"></span> Tempahan anda</span>
           </div>
         </div>
-        <div class="table-container"><table class="tp-grid" id="tp-grid"></table></div>
-        <p class="tp-hint"><span class="tp-chip tp-chip-mine" style="display:inline-block;">Tempahan anda</span> &nbsp; Klik ruang kosong untuk menempah aset itu pada hari tersebut.</p>
 
-        <h3 class="tp-section-title"><i class="fa-solid fa-table-list"></i> Senarai Tempahan Bilik</h3>
-        <div class="tp-list-filters">
-          <div>
-            <label for="tp-l-bilik" class="tp-label">Bilik</label>
-            <select id="tp-l-bilik" class="form-select" onchange="tpLoadList()"></select>
-          </div>
-          <div>
-            <label for="tp-l-tarikh" class="tp-label">Tarikh</label>
-            <input type="date" id="tp-l-tarikh" class="form-input" onchange="tpLoadList()">
-          </div>
-          <div class="tp-list-actions">
-            <button type="button" class="tp-btn tp-btn-outline" onclick="document.getElementById('tp-l-tarikh').value='';tpLoadList()">30 hari akan datang</button>
-            <button type="button" class="tp-btn tp-btn-outline" onclick="tpExportCsv('staf')"><i class="fa-solid fa-file-csv"></i> Eksport CSV</button>
-            <button type="button" class="tp-btn tp-btn-outline" onclick="tpPrint('staf')"><i class="fa-solid fa-print"></i> Cetak Jadual</button>
-          </div>
+        <!-- Tab: Tempahan Saya -->
+        <div class="tp-pane" id="tp-pane-saya" style="display:none;">
+          <div id="tp-mine"></div>
         </div>
-        <p class="tp-hint" id="tp-list-range"></p>
-        <div id="tp-list" class="tp-book-list"></div>
 
-        <h3 class="tp-section-title"><i class="fa-solid fa-screwdriver-wrench"></i> Jadual Pasukan Teknikal</h3>
-        <p class="tp-hint">Tugasan setiap pegawai teknikal dan peralatan yang perlu disediakan, mengikut penapis di atas.</p>
-        <div id="tp-tech" class="tp-tech-list"></div>
-
-        <h3 class="tp-section-title"><i class="fa-solid fa-list-check"></i> Tempahan Saya</h3>
-        <div id="tp-mine"></div>
+        <!-- Tab: Senarai & Jadual Teknikal -->
+        <div class="tp-pane" id="tp-pane-senarai" style="display:none;">
+          <div class="tp-list-filters">
+            <div>
+              <label for="tp-l-bilik" class="tp-label">Bilik</label>
+              <select id="tp-l-bilik" class="form-select" onchange="tpLoadList()"></select>
+            </div>
+            <div>
+              <label for="tp-l-tarikh" class="tp-label">Tarikh</label>
+              <input type="date" id="tp-l-tarikh" class="form-input" onchange="tpLoadList()">
+            </div>
+            <div class="tp-list-actions">
+              <button type="button" class="tp-btn tp-btn-outline" onclick="document.getElementById('tp-l-tarikh').value='';tpLoadList()">30 hari akan datang</button>
+              <button type="button" class="tp-btn tp-btn-outline" onclick="tpExportCsv('staf')"><i class="fa-solid fa-file-csv"></i> CSV</button>
+              <button type="button" class="tp-btn tp-btn-outline" onclick="tpPrint('staf')"><i class="fa-solid fa-print"></i> Cetak</button>
+            </div>
+          </div>
+          <p class="tp-hint" id="tp-list-range"></p>
+          <div id="tp-list" class="tp-book-list"></div>
+          <h3 class="tp-section-title"><i class="fa-solid fa-screwdriver-wrench"></i> Jadual Pasukan Teknikal</h3>
+          <p class="tp-hint">Tugasan setiap pegawai teknikal dan peralatan yang perlu disediakan, mengikut penapis di atas.</p>
+          <div id="tp-tech" class="tp-tech-list"></div>
+        </div>
         </div>
       </div>
 
@@ -3608,9 +3729,14 @@
         <h3 id="tp-form-title"><i class="fa-solid fa-calendar-plus"></i> Tempahan Baharu</h3>
         <button type="button" class="tp-close" onclick="tpCloseForm()" aria-label="Tutup">&times;</button>
       </div>
-      <form id="tp-form" onsubmit="tpFormSubmit(event)">
+      <form id="tp-form" onsubmit="tpFormSubmit(event)" novalidate>
+        <ol class="tp-steps" id="tp-steps" aria-label="Langkah tempahan">
+          <li data-s="1" class="active"><span>1</span> Bilik & masa</li>
+          <li data-s="2"><span>2</span> Program</li>
+          <li data-s="3"><span>3</span> Pasukan Teknikal</li>
+        </ol>
         <div class="tp-form-grid">
-          <div>
+          <div data-step="1">
             <label for="tp-f-jenis" class="tp-label">Jenis</label>
             <select id="tp-f-jenis" class="form-select" onchange="tpFillAsetOptions();tpRefreshPegawai()" required>
               <option value="kenderaan">Kenderaan</option>
@@ -3618,58 +3744,73 @@
               <option value="bilik">Bilik</option>
             </select>
           </div>
-          <div>
+          <div data-step="1">
             <label for="tp-f-aset" class="tp-label">Aset</label>
             <select id="tp-f-aset" class="form-select" required onchange="tpSyncKapasiti();tpRefreshPegawai()"></select>
           </div>
-          <div>
+          <div data-step="1">
             <label for="tp-f-tarikh-mula" class="tp-label">Tarikh mula</label>
             <input type="date" id="tp-f-tarikh-mula" class="form-input" required onchange="tpSyncEndDate();tpRefreshPegawai()">
           </div>
-          <div>
+          <div data-step="1">
             <label for="tp-f-masa-mula" class="tp-label">Masa mula</label>
             <input type="time" id="tp-f-masa-mula" class="form-input" required onchange="tpRefreshPegawai()">
           </div>
-          <div>
+          <div class="tp-bukan-bilik" data-step="1">
             <label for="tp-f-tarikh-tamat" class="tp-label">Tarikh tamat</label>
             <input type="date" id="tp-f-tarikh-tamat" class="form-input" required onchange="tpRefreshPegawai()">
           </div>
-          <div>
+          <div data-step="1">
             <label for="tp-f-masa-tamat" class="tp-label">Masa tamat</label>
             <input type="time" id="tp-f-masa-tamat" class="form-input" required onchange="tpRefreshPegawai()">
           </div>
-          <div class="tp-span-2 tp-bilik-only tp-pemohon" id="tp-f-pemohon"></div>
-          <div class="tp-span-2">
+          <p class="tp-span-2 tp-bilik-only field-note" data-step="1" style="margin:-4px 0 0;"><i class="fa-solid fa-clock"></i> Bilik boleh ditempah pada hari yang sama antara <strong>7:30 pagi hingga 5:00 petang</strong>. Bilik turut disekat <strong>30 minit sebelum</strong> program (persediaan) dan <strong>15 minit selepas</strong> (mengemas).</p>
+          <div class="tp-span-2 tp-bilik-only tp-ulang" id="tp-f-ulang-wrap" data-step="1">
+            <div>
+              <label for="tp-f-ulang" class="tp-label">Ulang</label>
+              <select id="tp-f-ulang" class="form-select" style="padding-left:14px;" onchange="document.getElementById('tp-f-ulang-kali-wrap').style.display=this.value==='tiada'?'none':''">
+                <option value="tiada">Tidak berulang</option>
+                <option value="harian">Setiap hari bekerja (Isnin–Jumaat)</option>
+                <option value="mingguan">Setiap minggu (hari yang sama)</option>
+              </select>
+            </div>
+            <div id="tp-f-ulang-kali-wrap" style="display:none;">
+              <label for="tp-f-ulang-kali" class="tp-label">Bilangan kali</label>
+              <input type="number" id="tp-f-ulang-kali" class="form-input" min="2" max="20" value="2" style="padding-left:14px;">
+            </div>
+          </div>
+          <div class="tp-span-2 tp-bilik-only tp-pemohon" id="tp-f-pemohon" data-step="2"></div>
+          <div class="tp-span-2" data-step="2">
             <label for="tp-f-tujuan" class="tp-label" id="tp-f-tujuan-label">Tujuan</label>
             <input id="tp-f-tujuan" class="form-input" maxlength="200" required placeholder="Cth: Lawatan pemantauan ke SK Mukah">
           </div>
-          <div class="tp-span-2" id="tp-f-destinasi-wrap">
+          <div class="tp-span-2" id="tp-f-destinasi-wrap" data-step="2">
             <label for="tp-f-destinasi" class="tp-label">Destinasi</label>
             <input id="tp-f-destinasi" class="form-input" maxlength="300" placeholder="Cth: Mukah">
           </div>
-          <div>
+          <div data-step="2">
             <label for="tp-f-penumpang" class="tp-label" id="tp-f-penumpang-label">Bilangan orang</label>
             <input type="number" id="tp-f-penumpang" class="form-input" min="0" max="200">
           </div>
-          <div>
+          <div data-step="2">
             <label for="tp-f-catatan" class="tp-label">Catatan (pilihan)</label>
             <input id="tp-f-catatan" class="form-input" maxlength="500">
           </div>
 
-          <fieldset class="tp-span-2 tp-bilik-only tp-fieldset">
+          <fieldset class="tp-span-2 tp-bilik-only tp-fieldset" data-step="2">
             <legend class="tp-label">Mod program <span class="req-star">*</span></legend>
             <label class="tp-radio"><input type="radio" name="tp-f-mod" value="bersemuka"> Bersemuka</label>
             <label class="tp-radio"><input type="radio" name="tp-f-mod" value="hybrid"> Hybrid</label>
           </fieldset>
 
-          <fieldset class="tp-span-2 tp-bilik-only tp-fieldset">
+          <fieldset class="tp-span-2 tp-bilik-only tp-fieldset" data-step="2">
             <legend class="tp-label">Senarai peralatan diperlukan</legend>
             <div class="tp-check-grid" id="tp-f-peralatan"></div>
             <label for="tp-f-peralatan-lain" class="tp-sr">Peralatan lain-lain</label>
             <input id="tp-f-peralatan-lain" class="form-input" maxlength="200" placeholder="Lain-lain (cth: Extension wayar, pointer)" style="margin-top:8px;">
           </fieldset>
 
-          <fieldset class="tp-span-2 tp-bilik-only tp-fieldset">
+          <fieldset class="tp-span-2 tp-bilik-only tp-fieldset" data-step="3">
             <legend class="tp-label">Keperluan bantuan Pasukan Teknikal semasa program? <span class="req-star">*</span></legend>
             <label class="tp-radio"><input type="radio" name="tp-f-teknikal" value="ya" onchange="tpToggleTeknikal()"> Ya</label>
             <label class="tp-radio"><input type="radio" name="tp-f-teknikal" value="tidak" onchange="tpToggleTeknikal()"> Tidak</label>
@@ -3688,8 +3829,9 @@
           </fieldset>
         </div>
         <div class="tp-modal-actions">
-          <button type="button" class="tp-btn tp-btn-outline" onclick="tpCloseForm()">Batal</button>
-          <button type="submit" class="submit-btn" style="margin-top:0;width:auto;padding:10px 18px;"><i class="fa-solid fa-magnifying-glass"></i> Semak &amp; Teruskan</button>
+          <button type="button" class="tp-btn tp-btn-outline" id="tp-step-back" onclick="tpStepBack()">Batal</button>
+          <button type="button" class="submit-btn" id="tp-step-next" style="margin-top:0;width:auto;padding:10px 18px;" onclick="tpStepNext()">Seterusnya <i class="fa-solid fa-arrow-right"></i></button>
+          <button type="submit" class="submit-btn" id="tp-step-submit" style="margin-top:0;width:auto;padding:10px 18px;"><i class="fa-solid fa-magnifying-glass"></i> Semak &amp; Teruskan</button>
         </div>
       </form>
     </div>

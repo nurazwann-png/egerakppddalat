@@ -443,3 +443,57 @@ bilikTest('applicant picks the head of department who signs the memo (list set b
     await call('DELETE', `/admin/ketua-jabatan/${encodeURIComponent(B.email)}`, { headers: H });
   }
 });
+
+bilikTest('rooms: 7:30–17:00 same day only, with 30-min setup and 15-min clean-up blocked around each programme', async () => {
+  const D = shift(today, 8);
+  const base = { aset_id: bilik.id, tujuan: 'Waktu Ujian', ...ROOM };
+  assert.equal((await as(A).book({ ...base, mula: `${D}T07:00`, tamat: `${D}T09:00` })).status, 400, 'before 7:30');
+  assert.equal((await as(A).book({ ...base, mula: `${D}T16:00`, tamat: `${D}T17:30` })).status, 400, 'after 5 pm');
+  assert.equal((await as(A).book({ ...base, mula: `${D}T08:00`, tamat: `${shift(D, 1)}T10:00` })).status, 400, 'multi-day');
+  const first = await as(A).book({ ...base, mula: `${D}T07:30`, tamat: `${D}T10:00` });
+  assert.equal(first.status, 201);
+  const tooClose = await as(B).book({ ...base, mula: `${D}T10:30`, tamat: `${D}T12:00` });
+  assert.equal(tooClose.status, 409, 'needs 15 min clean-up + 30 min setup between programmes');
+  assert.equal(tooClose.data.cadangan.slot_seterusnya.mula, `${D}T10:45`, 'suggests the first slot after the buffers');
+  assert.equal((await as(B).book({ ...base, mula: `${D}T10:45`, tamat: `${D}T12:00` })).status, 201);
+  const st = (await call('GET', `/tempahan/status?email=${encodeURIComponent(A.email)}`)).data;
+  assert.deepEqual(st.waktu_bilik, { mula: '07:30', tamat: '17:00', sedia_minit: 30, kemas_minit: 15 });
+});
+
+bilikTest('recurring room bookings are all-or-nothing (daily skips weekends, weekly keeps the weekday)', async () => {
+  // cari Isnin sekurang-kurangnya 10 hari ke hadapan
+  let mon = shift(today, 10);
+  while (new Date(mon + 'T00:00:00Z').getUTCDay() !== 1) mon = shift(mon, 1);
+  const base = { aset_id: bilikA.id, tujuan: 'Bengkel Berulang Ujian', ...ROOM, mula: `${mon}T08:00`, tamat: `${mon}T12:00` };
+  // Jumaat → Isnin: harian 3 kali dari Khamis melangkau Sabtu/Ahad
+  const thu = shift(mon, 3);
+  const harian = await as(A).book({ ...base, mula: `${thu}T08:00`, tamat: `${thu}T12:00`, ulang: { jenis: 'harian', kali: 3 } });
+  assert.equal(harian.status, 201);
+  const { rows: h } = await pool.query('SELECT mula FROM tempahan WHERE siri_id = $1 ORDER BY mula', [harian.data.siri_id]);
+  assert.deepEqual(h.map(r => r.mula.slice(0, 10)), [thu, shift(thu, 1), shift(thu, 4)]);
+  // mingguan bertindih dengan siri harian pada Isnin minggu berikutnya → tiada yang disimpan
+  const mingguan = await as(B).book({ ...base, ulang: { jenis: 'mingguan', kali: 2 } });
+  assert.equal(mingguan.status, 409);
+  assert.equal(mingguan.data.siri_konflik[0].tarikh, shift(thu, 4));
+  const { rows: none } = await pool.query(`SELECT 1 FROM tempahan WHERE email = $1 AND tujuan = 'Bengkel Berulang Ujian'`, [B.email]);
+  assert.equal(none.length, 0, 'all-or-nothing');
+  assert.equal((await as(A).book({ ...base, ulang: { jenis: 'mingguan', kali: 21 } })).status, 400);
+});
+
+bilikTest('technical officer accepts the assignment and can download the memo PDF; others cannot', async () => {
+  const D = shift(today, 9);
+  const bk = await as(A).book({ aset_id: bilikB.id, mula: `${D}T08:00`, tamat: `${D}T09:00`, tujuan: 'Sahkan Ujian', ...ROOM,
+    perlu_teknikal: true, bantuan_teknikal: 'PA', pegawai_teknikal: C.email });
+  assert.equal(bk.status, 201);
+  let mine = (await as(A).mine()).data.find(t => t.id === bk.data.id);
+  assert.equal(mine.teknikal_disahkan_at, null);
+  assert.equal((await call('POST', `/tempahan/${bk.data.id}/terima?email=${encodeURIComponent(B.email)}`, { body: {} })).status, 404, 'only the officer');
+  const ok = await call('POST', `/tempahan/${bk.data.id}/terima?email=${encodeURIComponent(C.email)}`, { body: {} });
+  assert.equal(ok.status, 200);
+  mine = (await as(A).mine()).data.find(t => t.id === bk.data.id);
+  assert.ok(mine.teknikal_disahkan_at, 'applicant sees it confirmed');
+  const pdf = await fetch(`${BASE}/tempahan/${bk.data.id}/memo.pdf?email=${encodeURIComponent(C.email)}`);
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+  assert.equal((await fetch(`${BASE}/tempahan/${bk.data.id}/memo.pdf?email=${encodeURIComponent(B.email)}`)).status, 404);
+});
