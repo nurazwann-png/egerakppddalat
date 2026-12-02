@@ -3354,11 +3354,18 @@
                   <option value="Pemantauan Sekolah">
                   <option value="Cuti Umum">
                   <option value="Kebenaran Keluar Pejabat">
-                  <option value="Cuti Rehat / Cuti Sakit">
+                  <option value="Cuti">
                   <option value="Tugas Rasmi Lain">
                 </datalist>
                 <i class="fa-solid fa-circle-question"></i>
               </div>
+            </div>
+
+            <!-- Jenis cuti (hanya apabila tujuan = Cuti) -->
+            <div class="form-group" id="jenis-cuti-group" style="display:none;">
+              <label class="form-label" for="jenis-cuti">Jenis Cuti <span class="req-star">*</span></label>
+              <select id="jenis-cuti" class="form-select" style="width:100%;box-sizing:border-box;padding-left:14px;" onchange="onJenisCutiChange('')"></select>
+              <p class="tajuk-hint"><i class="fa-solid fa-circle-info"></i> Jenis cuti dicatat secara automatik di awal Nota Tambahan. Bagi <strong>Lain-lain</strong>, nyatakan jenis cuti dalam Nota Tambahan.</p>
             </div>
 
             <!-- Masa -->
@@ -3848,7 +3855,7 @@
         'tujuan.pemantauan': 'Pemantauan Sekolah',
         'tujuan.cutiUmum': 'Cuti Umum',
         'tujuan.pelepasan': 'Kebenaran Keluar Pejabat',
-        'tujuan.cuti': 'Cuti Rehat / Cuti Sakit',
+        'tujuan.cuti': 'Cuti',
         'tujuan.lain': 'Tugas Rasmi Lain',
         'analisis.title': 'Log & Analisis Pergerakan',
         'analisis.searchPlaceholder': 'Cari nama, lokasi atau tujuan...',
@@ -4228,7 +4235,7 @@
         'tujuan.pemantauan': 'School Monitoring',
         'tujuan.cutiUmum': 'Public Holiday',
         'tujuan.pelepasan': 'Leave Office Permit',
-        'tujuan.cuti': 'Annual / Sick Leave',
+        'tujuan.cuti': 'Leave',
         'tujuan.lain': 'Other Official Duties',
         'analisis.title': 'Movement Log & Analysis',
         'analisis.searchPlaceholder': 'Search name, location or purpose...',
@@ -4577,7 +4584,7 @@
           ['tujuan.pemantauan','Pemantauan Sekolah'],
           ['tujuan.kursus','Kursus / Latihan'],
           ['tujuan.lain','Tugas Rasmi Lain'],
-          ['tujuan.cuti','Cuti Rehat / Cuti Sakit'],
+          ['tujuan.cuti','Cuti'],
           ['tujuan.pejabat','Berada di Pejabat'],
           ['tujuan.bengkel','Bengkel Kerja'],
           ['tujuan.pelepasan','Kebenaran Keluar Pejabat'],
@@ -7632,8 +7639,55 @@
       }
     });
 
+    // ── Cuti: satu tujuan "Cuti"; jenis cuti perkhidmatan dicatat di awal nota ──
+    const JENIS_CUTI = ['Cuti Rehat', 'Cuti Sakit', 'Cuti Bersalin', 'Cuti Isteri Bersalin', 'Cuti Gantian', 'Cuti Kecemasan',
+      'Cuti Tanpa Rekod (Umrah)', 'Cuti Haji', 'Cuti Menjaga Anak', 'Cuti Kuarantin', 'Cuti Belajar', 'Cuti Separuh Gaji', 'Cuti Tanpa Gaji'];
+    const JENIS_CUTI_LAIN = 'Lain-lain';
+    function isCutiTujuan(val) {
+      const v = (val || '').trim().toLowerCase();
+      return v === 'cuti' || v === String(t('tujuan.cuti')).toLowerCase();
+    }
+    function toggleJenisCuti(prefix, tujuanVal) {
+      const group = document.getElementById(prefix + 'jenis-cuti-group');
+      const sel = document.getElementById(prefix + 'jenis-cuti');
+      if (!group || !sel) return;
+      const on = isCutiTujuan(tujuanVal);
+      if (!sel.options.length) {
+        sel.innerHTML = '<option value="">— Pilih jenis cuti —</option>' +
+          [...JENIS_CUTI, JENIS_CUTI_LAIN].map(j => `<option value="${j}">${j}</option>`).join('');
+      }
+      group.style.display = on ? '' : 'none';
+      sel.required = on;
+      const dest = document.getElementById(prefix ? 'edit-destinasi' : 'destinasi');
+      if (dest && on) { dest.required = false; dest.placeholder = 'Tidak wajib bagi cuti'; }
+      else if (dest && prefix) { dest.required = true; dest.placeholder = ''; }
+    }
+    function onJenisCutiChange(prefix) {
+      const sel = document.getElementById(prefix + 'jenis-cuti');
+      const nota = document.getElementById(prefix ? 'edit-nota' : 'nota');
+      if (sel.value === JENIS_CUTI_LAIN) { nota.placeholder = 'Nyatakan jenis cuti (cth: Cuti Ehsan)'; nota.focus(); }
+    }
+    // Sebelum simpan: pastikan jenis cuti dipilih, dan letakkan jenis di awal nota (tanpa pendua)
+    function applyJenisCuti(prefix, tujuanVal) {
+      if (!isCutiTujuan(tujuanVal)) return true;
+      const sel = document.getElementById(prefix + 'jenis-cuti');
+      const notaEl = document.getElementById(prefix ? 'edit-nota' : 'nota');
+      const jenis = sel.value;
+      let nota = notaEl.value.trim();
+      if (!jenis) { showToast('Sila pilih jenis cuti.', 'error'); sel.focus(); return false; }
+      if (jenis === JENIS_CUTI_LAIN) {
+        if (!nota) { showToast('Sila nyatakan jenis cuti dalam Nota Tambahan.', 'error'); notaEl.focus(); return false; }
+        return true;
+      }
+      const lama = JENIS_CUTI.find(j => nota.toLowerCase().startsWith(j.toLowerCase()));
+      if (lama) nota = nota.slice(lama.length).replace(/^\s*[—–-]\s*/, '').trim();
+      notaEl.value = nota ? `${jenis} — ${nota}` : jenis;
+      return true;
+    }
+
     function handleTujuanChange(val) {
       updateTajukRequirement('nota', val);
+      toggleJenisCuti('', val);
       const isPejabat = val === 'Berada di Pejabat';
       const desField = document.getElementById('destinasi');
       const masaBertolak = document.getElementById('masa_bertolak');
@@ -7650,7 +7704,10 @@
         masaBertolak.closest('.form-group').style.opacity = '0.4';
         masaBertolak.closest('.form-group').style.pointerEvents = 'none';
       } else {
-        desField.required = true;
+        // Cuti (termasuk yang ditaip sendiri, cth. "Cuti Gantian"): destinasi tidak wajib
+        const cutiLike = isCutiTujuan(val) || (/^(cuti|ctr)\b/i.test((val || '').trim()) && !/^cuti\s+umum/i.test((val || '').trim()));
+        desField.required = !cutiLike;
+        desField.placeholder = cutiLike ? 'Tidak wajib bagi cuti' : '';
         desField.closest('.form-group').style.opacity = '';
         desField.closest('.form-group').style.pointerEvents = '';
         masaBertolak.closest('.form-group').style.opacity = '';
@@ -7687,9 +7744,11 @@
       const tarikhMula = document.getElementById('tarikh_pergerakan').value;
       const isMultiday = document.getElementById('multiday-toggle').checked;
       const tarikhAkhir = isMultiday ? document.getElementById('tarikh_akhir').value : tarikhMula;
-      const destinasi = document.getElementById('destinasi').value.trim();
       if (!(await resolveCustomTujuan('tujuan', 'nota', t('tujuan.lain')))) return;
       const tujuan = document.getElementById('tujuan').value;
+      if (!applyJenisCuti('', tujuan)) return;
+      // Destinasi tidak wajib bagi cuti
+      const destinasi = document.getElementById('destinasi').value.trim() || (isCutiTujuan(tujuan) ? '-' : '');
       const nota = document.getElementById('nota').value.trim();
       if (!checkTajuk('nota', tujuan)) return;
       const masaBertolak = document.getElementById('masa_bertolak').value;
@@ -7775,7 +7834,8 @@
         document.getElementById('destinasi').value = '';
         document.getElementById('tujuan').value = '';
         document.getElementById('nota').value = '';
-        updateTajukRequirement('nota', '');
+        document.getElementById('jenis-cuti').value = '';
+        handleTujuanChange('');
 
         // Update title
         const fmtMula = new Date(tarikhMula + 'T00:00:00').toLocaleDateString('ms-MY', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -7867,7 +7927,7 @@
     // --- Tujuan di luar senarai: tukar kepada "Tugas Rasmi Lain" dan pindahkan teks ke ruangan Tajuk ---
     const TUJUAN_KEYS_ALL = ['tujuan.pejabat','tujuan.mesyuarat','tujuan.bengkel','tujuan.kursus',
       'tujuan.pemantauan','tujuan.cutiUmum','tujuan.pelepasan','tujuan.cuti','tujuan.lain'];
-    const TUJUAN_LAMA = ['mesyuarat', 'kursus', 'cuti', 'bengkel', 'pemantauan'];
+    const TUJUAN_LAMA = ['mesyuarat', 'kursus', 'cuti', 'bengkel', 'pemantauan', 'cuti rehat / cuti sakit'];
     function isKnownTujuan(val) {
       const v = (val || '').trim().toLowerCase();
       if (!v) return true;
@@ -7881,6 +7941,17 @@
       const notaEl = document.getElementById(notaId);
       const custom = (tujuanEl.value || '').trim();
       if (isKnownTujuan(custom)) return true;
+      // Cuti perkhidmatan yang ditaip sendiri (cth. "Cuti Gantian", "CTR Umrah") → tujuan Cuti, teks ke nota
+      if (/^(cuti|ctr)\b/i.test(custom) && !/^cuti\s+umum/i.test(custom)) {
+        const prefix = tujuanId === 'tujuan' ? '' : 'edit-';
+        tujuanEl.value = tujuanEl.tagName === 'SELECT' ? 'Cuti' : t('tujuan.cuti');
+        if (tujuanId === 'tujuan') handleTujuanChange(tujuanEl.value); else toggleJenisCuti(prefix, tujuanEl.value);
+        const padan = JENIS_CUTI.find(j => j.toLowerCase() === custom.toLowerCase());
+        document.getElementById(prefix + 'jenis-cuti').value = padan || JENIS_CUTI_LAIN;
+        const nota = notaEl.value.trim();
+        if (!nota.toLowerCase().startsWith(custom.toLowerCase())) notaEl.value = nota ? `${custom} — ${nota}` : custom;
+        return true;
+      }
       const yes = await confirmCustomTujuanToast(custom, lainValue);
       if (!yes) { tujuanEl.focus(); return false; }
       const nota = notaEl.value.trim();
@@ -9056,7 +9127,7 @@
         </div>
         <div style="margin-bottom:12px;">
           <label style="font-size:0.78rem;color:var(--text-muted);display:block;margin-bottom:4px;" data-i18n="col.tujuan">Tujuan</label>
-          <select id="edit-tujuan" class="form-select" required style="width:100%;box-sizing:border-box;" onchange="updateTajukRequirement('edit-nota', this.value)">
+          <select id="edit-tujuan" class="form-select" required style="width:100%;box-sizing:border-box;" onchange="updateTajukRequirement('edit-nota', this.value); toggleJenisCuti('edit-', this.value)">
             <option value="Mesyuarat">Mesyuarat</option>
             <option value="Mesyuarat / Perbincangan">Mesyuarat / Perbincangan</option>
             <option value="Pemantauan Sekolah">Pemantauan Sekolah</option>
@@ -9065,6 +9136,10 @@
             <option value="Cuti">Cuti</option>
             <option value="Berada di Pejabat">Berada di Pejabat</option>
           </select>
+        </div>
+        <div style="margin-bottom:12px;display:none;" id="edit-jenis-cuti-group">
+          <label for="edit-jenis-cuti" style="font-size:0.78rem;color:var(--text-muted);display:block;margin-bottom:4px;">Jenis Cuti <span class="req-star">*</span></label>
+          <select id="edit-jenis-cuti" class="form-select" style="width:100%;box-sizing:border-box;padding-left:14px;" onchange="onJenisCutiChange('edit-')"></select>
         </div>
         <div style="margin-bottom:12px;">
           <label style="font-size:0.78rem;color:var(--text-muted);display:block;margin-bottom:4px;" data-i18n="modal.edit.masaLabel">Masa (pilihan)</label>
@@ -9429,6 +9504,12 @@
         tujuanSel.value = record.tujuan;
       }
       updateTajukRequirement('edit-nota', tujuanSel.value);
+      toggleJenisCuti('edit-', tujuanSel.value);
+      if (isCutiTujuan(tujuanSel.value)) {
+        const n = (record.nota || '').toLowerCase();
+        document.getElementById('edit-jenis-cuti').value =
+          JENIS_CUTI.find(j => n.startsWith(j.toLowerCase())) || (n ? JENIS_CUTI_LAIN : '');
+      }
       const overlay = document.getElementById('edit-modal-overlay');
       overlay.style.display = 'flex';
     }
@@ -9438,6 +9519,9 @@
     async function submitEditModal(event) {
       event.preventDefault();
       if (!(await resolveCustomTujuan('edit-tujuan', 'edit-nota', 'Tugas Rasmi Lain'))) return;
+      if (!applyJenisCuti('edit-', document.getElementById('edit-tujuan').value)) return;
+      const ed = document.getElementById('edit-destinasi');
+      if (!ed.value.trim() && isCutiTujuan(document.getElementById('edit-tujuan').value)) ed.value = '-';
       const masaMula = document.getElementById('edit-masa-mula').value;
       const masaBalik = document.getElementById('edit-masa-balik').value;
       const body = {
