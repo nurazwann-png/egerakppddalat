@@ -216,6 +216,23 @@ function isPublicStaticPath(p) {
   return STATIC_DIRS.some(dir => p.startsWith(dir)) && !p.includes('..') && !/\/\./.test(p);
 }
 
+// Cap versi skrip ikut kandungan fail, supaya index.html sentiasa memuatkan tempahan.js terkini
+// (pelayar / service worker lama tidak boleh memberi skrip lama bersama halaman baharu)
+const _assetHash = new Map();
+function assetVersion(file) {
+  try {
+    const full = path.join(STATIC_ROOT, file);
+    const m = fs.statSync(full).mtimeMs;
+    const hit = _assetHash.get(file);
+    if (hit && hit.m === m) return hit.v;
+    const v = crypto.createHash('sha1').update(fs.readFileSync(full)).digest('hex').slice(0, 10);
+    _assetHash.set(file, { m, v });
+    return v;
+  } catch (e) { return String(Date.now()); }
+}
+// Kod aplikasi: sentiasa semak semula; fail statik besar (fon, ikon, SheetJS): boleh disimpan sehari
+const cacheHeaderFor = rel => (/^\/(fa|xlsx|icons|images)\//.test(rel) ? 'public, max-age=86400' : 'no-cache');
+
 function serveStatic(req, res, pathname) {
   let relativePath = pathname === '/' ? '/index.html' : pathname;
   try { relativePath = decodeURIComponent(relativePath); } catch (e) { relativePath = ''; }
@@ -232,7 +249,11 @@ function serveStatic(req, res, pathname) {
       return;
     }
     const contentType = MIME_TYPES[path.extname(fullPath)] || 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': contentType, ...SECURITY_HEADERS });
+    if (relativePath === '/index.html') {
+      data = Buffer.from(data.toString('utf8').replace('<script src="tempahan.js"></script>',
+        `<script src="tempahan.js?v=${assetVersion('tempahan.js')}"></script>`), 'utf8');
+    }
+    res.writeHead(200, { 'Content-Type': contentType, 'Cache-Control': cacheHeaderFor(relativePath), ...SECURITY_HEADERS });
     res.end(data);
   });
 }
@@ -457,8 +478,10 @@ async function ensureBilikPpd() {
 
 // Peralatan untuk persediaan Pasukan Teknikal
 const PERALATAN_BILIK = [
-  'Projektor / Skrin Besar', 'Sistem PA / Mikrofon', 'Komputer Riba (Laptop)',
-  'Kamera / Webcam (untuk Hybrid)', 'Papan Putih / Flipchart', 'Sambungan Internet / Wi-Fi Khas',
+  'Projektor LCD & Skrin', 'TV / Monitor Skrin Besar', 'Sistem PA & Pembesar Suara',
+  'Mikrofon (berwayar / tanpa wayar)', 'Komputer Riba (Laptop)', 'Pemancar Slaid / Pointer',
+  'Kamera / Webcam (untuk Hybrid)', 'Sambungan Internet / Wi-Fi Khas', 'Papan Putih / Flipchart',
+  'Sambungan Kuasa (Extension / Plug)',
 ];
 const MOD_PROGRAM = ['bersemuka', 'hybrid'];
 // Pasukan Teknikal terhad kepada staf Sektor Pengurusan (SP) dan PTIS

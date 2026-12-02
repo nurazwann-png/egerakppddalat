@@ -110,7 +110,7 @@ bilikTest('a room booking needs programme mode, participants and the technical-h
 
 bilikTest('one technical officer can only serve one programme at a time', async () => {
   const a = await as(A).book({ aset_id: bilikA.id, mula: `${D1}T09:00`, tamat: `${D1}T11:00`, tujuan: 'Mesyuarat A', ...ROOM,
-    mod_program: 'hybrid', peralatan: ['Projektor / Skrin Besar', 'Kamera / Webcam (untuk Hybrid)'], peralatan_lain: 'Pointer',
+    mod_program: 'hybrid', peralatan: ['Projektor LCD & Skrin', 'Kamera / Webcam (untuk Hybrid)'], peralatan_lain: 'Pointer',
     perlu_teknikal: true, bantuan_teknikal: 'Siaran Zoom', pegawai_teknikal: C.email, ruj_memo: 'PPD.DLT.100-1/2/3 (12)' });
   assert.equal(a.status, 201);
   assert.equal((await pool.query('SELECT ruj_memo FROM tempahan WHERE id = $1', [a.data.id])).rows[0].ruj_memo, 'PPD.DLT.100-1/2/3 (12)');
@@ -147,7 +147,7 @@ bilikTest('room list shows programme details and officer name, never e-mails', a
   assert.equal(rows.length, 1);
   const r = rows[0];
   assert.equal(r.pegawai_teknikal_nama, C.nama);
-  assert.deepEqual(r.peralatan, ['Projektor / Skrin Besar', 'Kamera / Webcam (untuk Hybrid)']);
+  assert.deepEqual(r.peralatan, ['Projektor LCD & Skrin', 'Kamera / Webcam (untuk Hybrid)']);
   assert.equal(r.mod_program, 'hybrid');
   assert.ok(!('email' in r) && !('pegawai_teknikal' in r));
 });
