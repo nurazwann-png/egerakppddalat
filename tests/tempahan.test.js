@@ -50,6 +50,8 @@ const openTest = (name, fn) => test(name, async t => {
 async function cleanup() {
   await pool.query(`DELETE FROM tempahan WHERE email = ANY($1) OR aset_id IN (SELECT id FROM aset WHERE nama LIKE 'UJIAN-TP %')`, [[A.email, B.email, C.email]]);
   await pool.query(`DELETE FROM aset WHERE nama LIKE 'UJIAN-TP %'`);
+  await pool.query(`DELETE FROM tempahan_sejarah WHERE tempahan_id NOT IN (SELECT id FROM tempahan)`).catch(() => {});
+  await pool.query(`DELETE FROM penutupan_bilik WHERE sebab LIKE '%Ujian%'`).catch(() => {});
   await pool.query(`DELETE FROM pasukan_teknikal WHERE email = $1`, [C.email]);
   await pool.query(`DELETE FROM movements WHERE submittedby = ANY($1) OR (submittedby = 'system' AND nama = ANY($2))`, [[A.email, B.email, C.email], [A.nama, B.nama, C.nama]]);
   await pool.query(`DELETE FROM staff WHERE email = ANY($1)`, [[A.email, B.email, C.email]]);
@@ -496,4 +498,37 @@ bilikTest('technical officer accepts the assignment and can download the memo PD
   assert.equal(pdf.status, 200);
   assert.equal(pdf.headers.get('content-type'), 'application/pdf');
   assert.equal((await fetch(`${BASE}/tempahan/${bk.data.id}/memo.pdf?email=${encodeURIComponent(B.email)}`)).status, 404);
+});
+
+bilikTest('admin books on behalf of staff, closes rooms on dates, and sees each booking history', async () => {
+  const D = shift(today, 11);
+  const base = { aset_id: bilikA.id, mula: `${D}T09:00`, tamat: `${D}T10:00`, tujuan: 'Bagi Pihak Ujian', ...ROOM };
+  // tanpa token admin, "untuk" diabaikan (tempahan atas nama pemanggil)
+  const own = await as(B).book({ ...base, untuk: A.email });
+  assert.equal(own.status, 201);
+  const { rows: o } = await pool.query('SELECT email, dibuat_oleh FROM tempahan WHERE id = $1', [own.data.id]);
+  assert.equal(o[0].email, B.email);
+  assert.equal(o[0].dibuat_oleh, null);
+  // admin bagi pihak A
+  const adm = await call('POST', '/tempahan', { body: { ...base, mula: `${D}T11:00`, tamat: `${D}T12:00`, untuk: A.email }, headers: H });
+  assert.equal(adm.status, 201);
+  const { rows: a } = await pool.query('SELECT email, dibuat_oleh FROM tempahan WHERE id = $1', [adm.data.id]);
+  assert.equal(a[0].email, A.email);
+  assert.equal(a[0].dibuat_oleh, 'admin');
+  // tutup bilik → tidak boleh ditempah, tempahan sedia ada dilaporkan
+  const tutup = await call('POST', '/admin/penutupan', { body: { aset_id: bilikA.id, dari: D, hingga: D, sebab: 'Majlis Ujian' }, headers: H });
+  assert.equal(tutup.status, 201);
+  assert.equal(tutup.data.terjejas.length, 2);
+  const blocked = await as(A).book({ ...base, mula: `${D}T14:00`, tamat: `${D}T15:00` });
+  assert.equal(blocked.status, 400);
+  assert.match(blocked.data.error, /ditutup/);
+  const pub = (await call('GET', `/tempahan/penutupan?email=${encodeURIComponent(A.email)}&from=${D}&to=${D}`)).data;
+  assert.ok(pub.some(x => x.id === tutup.data.id));
+  assert.equal((await call('DELETE', `/admin/penutupan/${tutup.data.id}`, { headers: H })).status, 200);
+  assert.equal((await as(A).book({ ...base, mula: `${D}T14:00`, tamat: `${D}T15:00` })).status, 201, 'reopened');
+  // sejarah
+  assert.equal((await as(B).batal(own.data.id, 'Ujian sejarah')).status, 200);
+  const sj = (await call('GET', `/admin/tempahan/${own.data.id}/sejarah`, { headers: H })).data;
+  assert.deepEqual(sj.events.map(e => e.peristiwa.split(':')[0]), ['Tempahan dibuat', 'Dibatalkan oleh pemohon']);
+  assert.ok([401, 403].includes((await call('GET', `/admin/tempahan/${own.data.id}/sejarah`)).status), 'admin only');
 });

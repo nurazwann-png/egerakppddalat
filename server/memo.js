@@ -118,9 +118,11 @@ function memoModel(kind, { t, aset, pegawai, pemohon, ketua, penandatangan }, op
 }
 
 // Baris di bawah nama penandatangan; nama pejabat tidak diulang jika jawatan sudah menyebut PPD Dalat
+// Penandatangan selain Pegawai Pendidikan Daerah menandatangani "b.p." (bagi pihak) PPD
 function sigLines(p) {
   const lines = [p.jawatan, p.sektor].filter(Boolean);
-  if (!lines.some(x => /daerah dalat/i.test(x))) lines.push('Pejabat Pendidikan Daerah Dalat');
+  if (!/^\s*pegawai pendidikan daerah\b/i.test(p.jawatan || '')) lines.push('b.p. Pegawai Pendidikan Daerah Dalat');
+  else if (!lines.some(x => /daerah dalat/i.test(x))) lines.push('Pejabat Pendidikan Daerah Dalat');
   return lines;
 }
 

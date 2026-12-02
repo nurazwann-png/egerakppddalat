@@ -409,6 +409,14 @@ async function initDb() {
   await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS teknikal_disahkan_at TEXT`);
   await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS peringatan_sahkan_at TEXT`);
   await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS siri_id TEXT`);
+  await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS dibuat_oleh TEXT`);
+  // Sejarah setiap tempahan (garis masa untuk admin)
+  await pool.query(`CREATE TABLE IF NOT EXISTS tempahan_sejarah (
+    id SERIAL PRIMARY KEY, tempahan_id TEXT NOT NULL, masa TEXT NOT NULL, peristiwa TEXT NOT NULL, oleh TEXT DEFAULT '')`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS idx_tempahan_sejarah ON tempahan_sejarah(tempahan_id)`);
+  // Penutupan bilik pada tarikh tertentu (cuti umum, majlis, penyelenggaraan); aset_id NULL = semua bilik
+  await pool.query(`CREATE TABLE IF NOT EXISTS penutupan_bilik (
+    id TEXT PRIMARY KEY, aset_id TEXT, dari TEXT NOT NULL, hingga TEXT NOT NULL, sebab TEXT NOT NULL, created_at TEXT NOT NULL)`);
   // Ketua jabatan yang boleh dipilih pemohon sebagai penandatangan memo Pasukan Teknikal (ditetapkan admin)
   await pool.query(`CREATE TABLE IF NOT EXISTS ketua_jabatan (
     email TEXT PRIMARY KEY, jawatan_ttd TEXT DEFAULT '', updated_at TEXT NOT NULL)`);
@@ -760,6 +768,8 @@ async function validateTempahan(body, { email, excludeId } = {}) {
     if (data.mula.slice(11) < BILIK_WAKTU_MULA || data.tamat.slice(11) > BILIK_WAKTU_TAMAT) {
       return { error: 'Bilik hanya boleh ditempah antara 7:30 pagi hingga 5:00 petang.' };
     }
+    const tutup = await penutupanPada(aset.id, data.mula.slice(0, 10));
+    if (tutup) return { error: `${aset.nama} ditutup pada ${data.mula.slice(0, 10).split('-').reverse().join('/')}: ${tutup.sebab}.` };
   }
 
   // Medan khas tempahan bilik
@@ -896,6 +906,7 @@ async function sendTeknikalMemo(kind, tempahanId, opts = {}) {
     const pdfUji = await memo.pdf(); // pastikan PDF boleh dijana walaupun tidak dihantar
     console.log(`[memo] (alamat ujian, tidak dihantar) ${memo.subject} → ${to}${ketua.length ? ` (s.k. ketua ${peg.sektor}: ${ketua.map(k => k.email).join(', ')})` : ''} [PDF ${pdfUji.length} bait]`);
     if (kind !== 'batal') await pool.query('UPDATE tempahan SET memo_dihantar_at = $1 WHERE id = $2', [new Date().toISOString(), tempahanId]);
+    sejarah(tempahanId, `Memo ${MEMO_LABEL[kind] || kind} dihantar kepada ${peg.nama}`);
     return { ok: true, ujian: true, subject: memo.subject };
   }
   try {
@@ -916,6 +927,7 @@ async function sendTeknikalMemo(kind, tempahanId, opts = {}) {
     if ((info.rejected || []).length) console.error(`[memo] Penerima ditolak oleh pelayan e-mel: ${info.rejected.join(', ')}`);
     if (kind !== 'batal') await pool.query('UPDATE tempahan SET memo_dihantar_at = $1 WHERE id = $2', [new Date().toISOString(), tempahanId]);
     console.log(`[memo] Dihantar: ${memo.subject} → ${to}${cc.length ? ` (s.k. ${cc.join(', ')})` : ''}`);
+    sejarah(tempahanId, `Memo ${MEMO_LABEL[kind] || kind} dihantar kepada ${peg.nama}`);
     return { ok: true, subject: memo.subject };
   } catch (err) {
     console.error(`[memo] Gagal menghantar kepada ${to}: ${err.message}`);
@@ -923,6 +935,7 @@ async function sendTeknikalMemo(kind, tempahanId, opts = {}) {
   }
 }
 const MEMO_LOGO_PATH = path.join(__dirname, '..', 'images', 'logo-memo.jpg');
+const MEMO_LABEL = { lantik: 'penugasan', pindaan: 'pindaan', batal: 'pembatalan' };
 // Sebab pembatalan daripada pengguna: wajib, ringkas, teks biasa
 function readSebabBatal(body) {
   const sebab = String((body && body.sebab) || '').replace(/\s+/g, ' ').trim();
@@ -936,9 +949,23 @@ const sebabAyat = s => s.charAt(0).toLowerCase() + s.slice(1);
 // Hantar tanpa menunggu (ralat dilog sahaja)
 const memoLater = (...a) => { sendTeknikalMemo(...a).catch(e => console.error('[memo]', e.message)); };
 // Pelantikan baharu pegawai teknikal: set semula status pengesahan, kemudian hantar memo penugasan
+// Catat peristiwa dalam sejarah tempahan (tidak menghalang respons)
+function sejarah(id, peristiwa, oleh) {
+  pool.query('INSERT INTO tempahan_sejarah (tempahan_id, masa, peristiwa, oleh) VALUES ($1, $2, $3, $4)',
+    [id, new Date().toISOString(), String(peristiwa).slice(0, 300), oleh || '']).catch(e => console.error('[sejarah]', e.message));
+}
+// Penutupan bilik yang meliputi tarikh tertentu
+async function penutupanPada(asetId, tarikh) {
+  const { rows } = await pool.query(
+    `SELECT * FROM penutupan_bilik WHERE (aset_id IS NULL OR aset_id = $1) AND dari <= $2 AND hingga >= $2 ORDER BY dari LIMIT 1`, [asetId, tarikh]);
+  return rows[0] || null;
+}
 async function lantikBaru(id) {
   await pool.query(`UPDATE tempahan SET teknikal_dilantik_at = $1, teknikal_disahkan_at = NULL, peringatan_sahkan_at = NULL WHERE id = $2`,
     [new Date().toISOString(), id]);
+  const { rows: pg } = await pool.query(
+    `SELECT s.nama FROM tempahan t JOIN staff s ON LOWER(s.email) = LOWER(t.pegawai_teknikal) WHERE t.id = $1`, [id]);
+  sejarah(id, `Pegawai teknikal ditugaskan: ${pg[0] ? pg[0].nama : '-'}`);
   memoLater('lantik', String(id));
 }
 
@@ -966,6 +993,7 @@ async function peringatanSahkanTugasan() {
         tag: `sahkan-pemohon-${t.id}`,
       });
       await pool.query('UPDATE tempahan SET peringatan_sahkan_at = $1 WHERE id = $2', [new Date().toISOString(), t.id]);
+      sejarah(t.id, 'Peringatan pengesahan dihantar kepada pegawai teknikal dan pemohon');
     }
   } catch (err) {
     console.error('[tempahan] Ralat peringatan pengesahan:', err.message);
@@ -1887,7 +1915,9 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/aset' || url.pathname.startsWith('/api/tempahan')) {
       const isAdminReq = await isValidAdminSession(req.headers['x-admin-token']);
       const body = (req.method === 'POST' || req.method === 'PATCH') ? await readJsonBody(req) : {};
-      const email = String(url.searchParams.get('email') || body.email || '').trim().toLowerCase();
+      // Admin boleh menempah bagi pihak staf (body.untuk); tindakan dijalankan sebagai staf itu dan direkodkan
+      const bagiPihak = !!(isAdminReq && body && body.untuk);
+      const email = String((bagiPihak && body.untuk) || url.searchParams.get('email') || body.email || '').trim().toLowerCase();
       const isStaff = email && await isStaffEmail(email);
       if (!isStaff && !isAdminReq) { sendJSON(res, 401, { error: 'Akses tidak dibenarkan. Sila log masuk.' }); return; }
 
@@ -1940,6 +1970,16 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
+      // GET /api/tempahan/penutupan?from=&to= — bilik yang ditutup (untuk jadual & borang)
+      if (url.pathname === '/api/tempahan/penutupan' && req.method === 'GET') {
+        const from = url.searchParams.get('from') || getMalaysiaDateStr();
+        const to = url.searchParams.get('to') || addDaysStr(from, 60);
+        const { rows } = await pool.query(
+          `SELECT id, aset_id, dari, hingga, sebab FROM penutupan_bilik WHERE hingga >= $1 AND dari <= $2 ORDER BY dari`, [from, to]);
+        sendJSON(res, 200, rows);
+        return;
+      }
+
       // GET /api/tempahan/ketua-jabatan — senarai penandatangan memo untuk borang
       if (url.pathname === '/api/tempahan/ketua-jabatan' && req.method === 'GET') {
         sendJSON(res, 200, await listKetuaJabatan());
@@ -1989,6 +2029,7 @@ const server = http.createServer(async (req, res) => {
             tag: `disahkan-${id}`,
           }).catch(() => {});
           await logAudit('tempahan', `${email} mengesahkan tugasan Pasukan Teknikal bagi tempahan ${id}`);
+          sejarah(id, 'Tugasan disahkan oleh pegawai teknikal', (sn[0] && sn[0].nama) || email);
           sendJSON(res, 200, { ok: true, teknikal_disahkan_at: at });
           return;
         }
@@ -2098,7 +2139,12 @@ const server = http.createServer(async (req, res) => {
           for (let i = 0; i < ids.length; i++) {
             if (siri[i].pegawai_teknikal) { await notifyTeknikal(siri[i].pegawai_teknikal, { id: ids[i], ...siri[i] }, v.aset.nama); await lantikBaru(ids[i]); }
           }
-          await logAudit('tempahan', `${email} menempah ${v.aset.nama} secara berulang (${ulang.jenis}, ${ids.length} kali) bermula ${siri[0].mula}`);
+          await logAudit('tempahan', `${bagiPihak ? 'Admin bagi pihak ' : ''}${email} menempah ${v.aset.nama} secara berulang (${ulang.jenis}, ${ids.length} kali) bermula ${siri[0].mula}`);
+          if (bagiPihak) {
+            await pool.query(`UPDATE tempahan SET dibuat_oleh = 'admin' WHERE siri_id = $1`, [siriId]);
+            sendPushToEmail(email, { title: 'Tempahan dibuat oleh penyelaras', body: `${v.aset.nama}: ${siri[0].tujuan} (${ids.length} tarikh, bermula ${siri[0].mula.slice(0, 10)})`, tag: `tempahan-${siriId}` }).catch(() => {});
+          }
+          ids.forEach((tid, i) => sejarah(tid, `Tempahan berulang dibuat (${i + 1}/${ids.length})`, bagiPihak ? `Admin (bagi pihak ${st0[0].nama})` : st0[0].nama));
           sendJSON(res, 201, { ok: true, id: ids[0], ids, siri_id: siriId, aset: { id: v.aset.id, nama: v.aset.nama, jenis: v.aset.jenis } });
           return;
         }
@@ -2134,6 +2180,12 @@ const server = http.createServer(async (req, res) => {
             sendJSON(res, 409, { conflict: true, error: `${v.aset.nama} baru sahaja ditempah oleh orang lain.`, ...(await checkTempahanAvailability(v.aset, d)) });
             return;
           }
+        }
+        sejarah(id, 'Tempahan dibuat', bagiPihak ? `Admin (bagi pihak ${st[0].nama})` : st[0].nama);
+        if (bagiPihak) {
+          await pool.query(`UPDATE tempahan SET dibuat_oleh = 'admin' WHERE id = $1`, [id]);
+          await logAudit('tempahan', `Admin menempah ${v.aset.nama} bagi pihak ${st[0].nama} (${d.mula.replace('T', ' ')}, "${d.tujuan}")`);
+          sendPushToEmail(email, { title: 'Tempahan dibuat oleh penyelaras', body: `${v.aset.nama}: ${d.tujuan} (${d.mula.slice(0, 10)} ${d.mula.slice(11)}–${d.tamat.slice(11)})`, tag: `tempahan-${id}` }).catch(() => {});
         }
         await notifyTeknikal(d.pegawai_teknikal, { id, ...d }, v.aset.nama);
         if (d.pegawai_teknikal) await lantikBaru(id);
@@ -2180,6 +2232,7 @@ const server = http.createServer(async (req, res) => {
           await notifyTeknikal(oldPeg, cur, v.aset.nama, 'Tugasan teknikal anda dibatalkan');
           memoLater('batal', id, { pegawai: oldPeg, sebabBatal: newPeg ? 'pegawai lain telah ditetapkan' : 'bantuan teknikal tidak lagi diperlukan' });
         }
+        sejarah(id, 'Butiran tempahan diubah oleh pemohon', email);
         sendJSON(res, 200, { ok: true, id, aset: { id: v.aset.id, nama: v.aset.nama, jenis: v.aset.jenis } });
         return;
       }
@@ -2213,6 +2266,7 @@ const server = http.createServer(async (req, res) => {
         memoLater('batal', id, { pegawai: email, sebabBatal: `tuan/puan telah digantikan oleh ${pt[0].nama} (pegawai asal mempunyai pergerakan dalam e-Gerak)` });
         sendPushToEmail(cur.email, { title: 'Pegawai teknikal ditukar', body: `${namaSaya} digantikan oleh ${pt[0].nama} bagi "${cur.tujuan}" (${cur.aset_nama}).`, tag: `tempahan-${id}` }).catch(() => {});
         await logAudit('ganti_teknikal', `${namaSaya} menetapkan ${pt[0].nama} sebagai pengganti Pasukan Teknikal bagi "${cur.tujuan}" (${cur.aset_nama}, ${cur.mula.replace('T', ' ')})`);
+        sejarah(id, `${namaSaya} menyerahkan tugasan kepada pengganti ${pt[0].nama}`, namaSaya);
         sendJSON(res, 200, { ok: true, pengganti: pt[0].nama });
         return;
       }
@@ -2233,6 +2287,7 @@ const server = http.createServer(async (req, res) => {
           await notifyTeknikal(cur.pegawai_teknikal, cur, a[0] ? a[0].nama : '', `Program dibatalkan: ${sb.sebab}`);
           memoLater('batal', id, { pegawai: cur.pegawai_teknikal, sebabBatal: `${sebabAyat(sb.sebab)} (dibatalkan oleh pemohon)` });
         }
+        sejarah(id, `Dibatalkan oleh pemohon: ${sb.sebab}`, cur.nama);
         sendJSON(res, 200, { ok: true });
         return;
       }
@@ -2707,7 +2762,8 @@ const server = http.createServer(async (req, res) => {
         }
         const { rows } = await pool.query(
           `SELECT t.*, a.nama AS aset_nama, a.jenis AS aset_jenis,
-                  (SELECT s2.nama FROM staff s2 WHERE LOWER(s2.email) = LOWER(t.pegawai_teknikal)) AS pegawai_teknikal_nama
+                  (SELECT s2.nama FROM staff s2 WHERE LOWER(s2.email) = LOWER(t.pegawai_teknikal)) AS pegawai_teknikal_nama,
+                  (SELECT s3.nama FROM staff s3 WHERE LOWER(s3.email) = LOWER(t.penandatangan)) AS penandatangan_nama
            FROM tempahan t JOIN aset a ON a.id = t.aset_id
            WHERE t.mula < $2 AND t.tamat > $1 ORDER BY t.mula`,
           [from + 'T00:00', addDaysStr(to, 1) + 'T00:00']);
@@ -2746,6 +2802,68 @@ const server = http.createServer(async (req, res) => {
         if (!rowCount) { sendJSON(res, 404, { error: 'Tiada dalam senarai.' }); return; }
         await logAudit('ketua_sektor', `Admin membuang ${em} daripada ketua sektor ${sektor} untuk e-Tempahan`);
         sendJSON(res, 200, { ok: true });
+        return;
+      }
+
+      // ── Penutupan bilik ──
+      if (url.pathname === '/api/admin/penutupan' && req.method === 'GET') {
+        const { rows } = await pool.query(
+          `SELECT p.*, a.nama AS aset_nama FROM penutupan_bilik p LEFT JOIN aset a ON a.id = p.aset_id
+           WHERE p.hingga >= $1 ORDER BY p.dari`, [getMalaysiaDateStr()]);
+        sendJSON(res, 200, rows);
+        return;
+      }
+      if (url.pathname === '/api/admin/penutupan' && req.method === 'POST') {
+        const asetId = String(bodyForWrite.aset_id || '') || null;
+        const dari = String(bodyForWrite.dari || ''), hingga = String(bodyForWrite.hingga || dari);
+        const sebab = String(bodyForWrite.sebab || '').replace(/\s+/g, ' ').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(dari) || !/^\d{4}-\d{2}-\d{2}$/.test(hingga) || hingga < dari) { sendJSON(res, 400, { error: 'Julat tarikh tidak sah.' }); return; }
+        if (!sebab || sebab.length > 150) { sendJSON(res, 400, { error: 'Sila nyatakan sebab (maksimum 150 aksara).' }); return; }
+        if (asetId) {
+          const { rows: a } = await pool.query(`SELECT 1 FROM aset WHERE id = $1 AND jenis = 'bilik'`, [asetId]);
+          if (!a.length) { sendJSON(res, 400, { error: 'Bilik tidak dijumpai.' }); return; }
+        }
+        const id = generateId();
+        await pool.query('INSERT INTO penutupan_bilik (id, aset_id, dari, hingga, sebab, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
+          [id, asetId, dari, hingga, sebab, new Date().toISOString()]);
+        // Tempahan aktif sedia ada yang terjejas (tidak dibatalkan secara automatik)
+        const { rows: kena } = await pool.query(
+          `SELECT t.id, t.tujuan, t.mula, t.nama, a.nama AS aset_nama FROM tempahan t JOIN aset a ON a.id = t.aset_id
+           WHERE t.status = 'aktif' AND a.jenis = 'bilik' AND ($1::text IS NULL OR t.aset_id = $1)
+             AND t.mula < $3 AND t.tamat > $2 ORDER BY t.mula`, [asetId, dari + 'T00:00', addDaysStr(hingga, 1) + 'T00:00']);
+        await logAudit('penutupan_bilik', `Admin menutup ${asetId ? 'bilik ' + asetId : 'semua bilik'} dari ${dari} hingga ${hingga}: ${sebab}`);
+        sendJSON(res, 201, { ok: true, id, terjejas: kena });
+        return;
+      }
+      const tutupDel = url.pathname.match(/^\/api\/admin\/penutupan\/([^/]+)$/);
+      if (tutupDel && req.method === 'DELETE') {
+        const { rowCount } = await pool.query('DELETE FROM penutupan_bilik WHERE id = $1', [decodeURIComponent(tutupDel[1])]);
+        if (!rowCount) { sendJSON(res, 404, { error: 'Tidak dijumpai.' }); return; }
+        await logAudit('penutupan_bilik', `Admin membuka semula penutupan bilik ${decodeURIComponent(tutupDel[1])}`);
+        sendJSON(res, 200, { ok: true });
+        return;
+      }
+
+      // GET /api/admin/tempahan/:id/sejarah — garis masa tempahan
+      const sjM = url.pathname.match(/^\/api\/admin\/tempahan\/([^/]+)\/sejarah$/);
+      if (sjM && req.method === 'GET') {
+        const id = decodeURIComponent(sjM[1]);
+        const { rows: tr } = await pool.query('SELECT * FROM tempahan WHERE id = $1', [id]);
+        const t = tr[0];
+        if (!t) { sendJSON(res, 404, { error: 'Tempahan tidak dijumpai.' }); return; }
+        const { rows: ev } = await pool.query('SELECT masa, peristiwa, oleh FROM tempahan_sejarah WHERE tempahan_id = $1 ORDER BY masa, id', [id]);
+        let events = ev;
+        if (!ev.length) {
+          // Tempahan sebelum sejarah direkodkan: bina daripada medan sedia ada
+          events = [
+            { masa: t.created_at, peristiwa: 'Tempahan dibuat', oleh: t.nama },
+            t.updated_at ? { masa: t.updated_at, peristiwa: 'Tempahan dikemas kini', oleh: '' } : null,
+            t.memo_dihantar_at ? { masa: t.memo_dihantar_at, peristiwa: 'Memo penugasan dihantar', oleh: '' } : null,
+            t.teknikal_disahkan_at ? { masa: t.teknikal_disahkan_at, peristiwa: 'Tugasan disahkan oleh pegawai teknikal', oleh: '' } : null,
+            t.dibatalkan_at ? { masa: t.dibatalkan_at, peristiwa: `Dibatalkan oleh ${t.dibatalkan_oleh || '-'}: ${t.sebab_batal || ''}`, oleh: '' } : null,
+          ].filter(Boolean).sort((x, y) => String(x.masa).localeCompare(String(y.masa)));
+        }
+        sendJSON(res, 200, { tempahan: { id: t.id, tujuan: t.tujuan, mula: t.mula, tamat: t.tamat, nama: t.nama, dibuat_oleh: t.dibuat_oleh }, events });
         return;
       }
 
@@ -2849,6 +2967,7 @@ const server = http.createServer(async (req, res) => {
           await notifyTeknikal(cur.pegawai_teknikal, cur, cur.aset_nama, 'Tugasan teknikal anda telah ditukar kepada pegawai lain');
           memoLater('batal', id, { pegawai: cur.pegawai_teknikal, sebabBatal: 'pegawai lain telah ditetapkan oleh penyelaras' });
         }
+        sejarah(id, pegawai ? 'Penyelaras menukar pegawai teknikal' : 'Penyelaras membuang pegawai teknikal', 'Admin');
         await logAudit('tukar_teknikal', `Admin menetapkan pegawai teknikal ${pegawai || '(tiada)'} bagi "${cur.tujuan}" (${cur.aset_nama}, ${cur.mula.replace('T', ' ')})`);
         sendJSON(res, 200, { ok: true });
         return;
@@ -2861,6 +2980,7 @@ const server = http.createServer(async (req, res) => {
         const { rows } = await pool.query(`SELECT status, pegawai_teknikal, tujuan FROM tempahan WHERE id = $1`, [id]);
         if (!rows[0] || rows[0].status !== 'aktif' || !rows[0].pegawai_teknikal) { sendJSON(res, 400, { error: 'Tiada pegawai teknikal untuk dihantar memo.' }); return; }
         const r = await sendTeknikalMemo('lantik', id);
+        if (r.ok) sejarah(id, 'Memo dihantar semula oleh penyelaras', 'Admin');
         if (r.ok) await logAudit('memo_teknikal', `Admin menghantar semula memo Pasukan Teknikal bagi "${rows[0].tujuan}" kepada ${rows[0].pegawai_teknikal}`);
         sendJSON(res, r.ok ? 200 : 502, r);
         return;
@@ -2894,6 +3014,7 @@ const server = http.createServer(async (req, res) => {
           await notifyTeknikal(cur.pegawai_teknikal, cur, cur.aset_nama, `Program dibatalkan: ${sb.sebab}`);
           memoLater('batal', id, { pegawai: cur.pegawai_teknikal, sebabBatal: `${sebabAyat(sb.sebab)} (dibatalkan oleh penyelaras)` });
         }
+        sejarah(id, `Dibatalkan oleh penyelaras: ${sb.sebab}`, 'Admin');
         await logAudit('batal_tempahan', `Admin membatalkan tempahan ${cur.aset_nama} oleh ${cur.nama} (${cur.mula.replace('T', ' ')}, "${cur.tujuan}") — sebab: ${sb.sebab}`);
         sendJSON(res, 200, { ok: true });
         return;

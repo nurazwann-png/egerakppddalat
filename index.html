@@ -1809,6 +1809,60 @@
     .tp-steps li.active { background:color-mix(in srgb, var(--primary-blue) 12%, transparent); color:var(--primary-blue); }
     .tp-steps li.active span, .tp-steps li.done span { background:var(--primary-blue); color:#fff; }
     .tp-steps.tp-steps-off { display:none; }
+    /* ── Admin e-Tempahan ── */
+    .tpa-tabs { margin-top:2px; }
+    .tpa-count-warn { background:#dc2626; }
+    .tp-btn-primary { background:var(--primary-blue); color:#fff; border:1px solid var(--primary-blue); }
+    .tp-btn-primary:hover { filter:brightness(1.08); }
+    .tpa-action-cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:10px; }
+    .tpa-action { text-align:left; border:1px solid var(--border-color); border-radius:14px; padding:14px; background:var(--bg-card); cursor:pointer; font-family:inherit; display:flex; gap:12px; align-items:center; transition:transform .15s, box-shadow .15s; }
+    .tpa-action:hover { transform:translateY(-1px); box-shadow:0 6px 18px rgba(15,23,42,0.08); }
+    .tpa-action-ic { width:40px; height:40px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:1rem; flex-shrink:0; }
+    .tpa-action b { display:block; font-size:1.4rem; font-family:'Outfit',sans-serif; color:var(--text-main); line-height:1.1; }
+    .tpa-action span { font-size:0.76rem; color:var(--text-muted); font-weight:600; }
+    .tpa-action.zero { opacity:0.55; }
+    .tpa-ic-red { background:#fee2e2; color:#b91c1c; } .tpa-ic-amber { background:#fef3c7; color:#b45309; }
+    .tpa-ic-blue { background:#dbeafe; color:#1d4ed8; } .tpa-ic-violet { background:#ede9fe; color:#6d28d9; }
+    .tpa-hari-ini { margin-top:12px; font-size:0.82rem; color:var(--text-muted); }
+    .tpa-filter-bar { display:grid; grid-template-columns:minmax(220px,2fr) minmax(150px,1fr) minmax(140px,1fr) minmax(150px,1fr); gap:8px; margin-bottom:10px; }
+    .tpa-filter-bar .form-select, .tpa-filter-bar .form-input { padding:9px 10px; font-size:0.84rem; width:100%; }
+    .tpa-search { position:relative; }
+    .tpa-search i { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--text-muted); font-size:0.85rem; }
+    .tpa-search input { width:100%; box-sizing:border-box; padding:9px 10px 9px 34px; border:1px solid var(--border-color); border-radius:10px; background:var(--bg-card); color:var(--text-main); font-size:0.84rem; font-family:inherit; }
+    .tpa-chips { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; }
+    .tpa-chip { border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main); border-radius:99px; padding:5px 12px; font-size:0.76rem; font-weight:700; cursor:pointer; font-family:inherit; }
+    .tpa-chip.active { background:var(--primary-blue); border-color:var(--primary-blue); color:#fff; }
+    .tpa-chip small { opacity:0.75; margin-left:4px; }
+    .tpa-flags { display:flex; gap:5px; flex-wrap:wrap; }
+    .tpa-flag { display:inline-flex; align-items:center; gap:4px; font-size:0.68rem; font-weight:700; padding:2px 8px; border-radius:99px; background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; }
+    .tpa-status-row { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+    .tpa-menu { position:relative; }
+    .tpa-menu > summary { list-style:none; cursor:pointer; border:1px solid var(--border-color); border-radius:8px; padding:6px 12px; font-size:0.8rem; font-weight:700; background:var(--bg-card); color:var(--text-main); }
+    .tpa-menu > summary::-webkit-details-marker { display:none; }
+    .tpa-menu-list { position:absolute; right:0; bottom:calc(100% + 4px); z-index:20; min-width:200px; background:var(--bg-card); border:1px solid var(--border-color); border-radius:12px; box-shadow:0 12px 30px rgba(15,23,42,0.15); padding:6px; display:flex; flex-direction:column; }
+    .tpa-menu-list button { text-align:left; border:none; background:none; padding:8px 10px; border-radius:8px; font-size:0.8rem; color:var(--text-main); cursor:pointer; font-family:inherit; display:flex; gap:8px; align-items:center; }
+    .tpa-menu-list button:hover { background:var(--bg-table-header, #f1f5f9); }
+    .tpa-menu-list button.danger { color:#b91c1c; }
+    .tpa-semak { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:8px; }
+    .tpa-semak-item { display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border-radius:12px; border:1px solid var(--border-color); background:var(--bg-card); font-size:0.8rem; }
+    .tpa-semak-item i { margin-top:2px; }
+    .tpa-semak-item.ok i { color:#16a34a; } .tpa-semak-item.warn { border-color:#fcd34d; background:#fffbeb; } .tpa-semak-item.warn i { color:#d97706; }
+    .tpa-semak-item b { display:block; color:var(--text-main); }
+    .tpa-semak-item span { color:var(--text-muted); }
+    .tpa-tutup-form { display:grid; grid-template-columns:minmax(150px,1fr) 150px 150px minmax(200px,2fr) auto; gap:8px; margin-bottom:10px; }
+    .tpa-tutup-form .form-select, .tpa-tutup-form .form-input { padding:9px 10px; font-size:0.84rem; width:100%; box-sizing:border-box; }
+    .tpa-tutup-list { display:flex; flex-direction:column; gap:6px; }
+    .tpa-tutup-item { display:flex; justify-content:space-between; gap:10px; align-items:center; padding:9px 12px; border-radius:10px; border:1px solid #fecaca; background:#fef2f2; font-size:0.8rem; color:#7f1d1d; }
+    .tp-closed { display:block; padding:5px 7px; border-radius:8px; background:#fef2f2; border:1px solid #fecaca; color:#b91c1c; font-size:0.68rem; font-weight:700; }
+    .tpa-bagi-pihak { background:#eff6ff; border:1px solid #bfdbfe; border-radius:12px; padding:10px 12px; }
+    .tpa-timeline { list-style:none; margin:0; padding:0 0 0 18px; border-left:2px solid var(--border-color); display:flex; flex-direction:column; gap:12px; }
+    .tpa-timeline li { position:relative; font-size:0.82rem; color:var(--text-main); }
+    .tpa-timeline li::before { content:''; position:absolute; left:-25px; top:3px; width:12px; height:12px; border-radius:50%; background:var(--primary-blue); border:2px solid var(--bg-card); }
+    .tpa-timeline small { display:block; color:var(--text-muted); font-size:0.72rem; margin-top:2px; }
+    @media (max-width: 760px) {
+      .tpa-filter-bar, .tpa-tutup-form { grid-template-columns:1fr 1fr; }
+      .tpa-search, .tpa-tutup-sebab { grid-column:1 / -1; }
+    }
     #tp-form[data-cur="1"] [data-step="2"], #tp-form[data-cur="1"] [data-step="3"],
     #tp-form[data-cur="2"] [data-step="1"], #tp-form[data-cur="2"] [data-step="3"],
     #tp-form[data-cur="3"] [data-step="1"], #tp-form[data-cur="3"] [data-step="2"] { display:none !important; }
@@ -3125,32 +3179,30 @@
 
         <!-- ===== TAB: E-TEMPAHAN ADMIN (lihat & analisis sahaja; tiada kelulusan) ===== -->
         <div class="admin-tab-content" id="admin-tab-tempahan" style="display:none;">
+          <div class="tp-tabs tpa-tabs" role="tablist" aria-label="Bahagian e-Tempahan admin">
+            <button type="button" role="tab" class="tp-tab active" data-pane="tindakan" onclick="tpAdminSetPane('tindakan')"><i class="fa-solid fa-bell"></i> Tindakan <span class="tp-tab-count tpa-count-warn" id="tpa-count-tindakan"></span></button>
+            <button type="button" role="tab" class="tp-tab" data-pane="tempahan" onclick="tpAdminSetPane('tempahan')"><i class="fa-solid fa-calendar-days"></i> Tempahan</button>
+            <button type="button" role="tab" class="tp-tab" data-pane="analisis" onclick="tpAdminSetPane('analisis')"><i class="fa-solid fa-chart-column"></i> Analisis</button>
+            <button type="button" role="tab" class="tp-tab" data-pane="tetapan" onclick="tpAdminSetPane('tetapan')"><i class="fa-solid fa-gear"></i> Tetapan <span class="tp-tab-count tpa-count-warn" id="tpa-count-tetapan"></span></button>
+          </div>
+          <div class="tpa-pane" id="tpa-pane-tindakan">
           <div class="insights-panel">
             <div class="tp-head-row">
-              <div class="insights-title" style="margin:0;"><i class="fa-solid fa-chart-column"></i> Analisis Tempahan</div>
-              <div class="tp-head-actions">
-                <label for="tp-an-month" class="tp-label-inline">Bulan</label>
-                <input type="month" id="tp-an-month" class="form-input tp-input-sm" onchange="tpAdminRenderAnalysis()">
-                <button type="button" class="tp-btn tp-btn-outline" onclick="tpAdminExport()"><i class="fa-solid fa-file-excel"></i> Excel</button>
-              </div>
+              <div class="insights-title" style="margin:0;"><i class="fa-solid fa-bell"></i> Perlu Tindakan</div>
+              <span class="tp-hint" style="margin:0;" id="tpa-tindakan-range">Tempahan 30 hari akan datang</span>
             </div>
-            <p class="tp-hint">Kadar penggunaan dikira daripada waktu bekerja Isnin–Jumaat, 8:00 pagi–5:00 petang. Tempahan yang dibatalkan tidak dikira.</p>
-            <div id="tp-an-cards" class="tp-cards"></div>
-            <div class="tp-an-grid">
-              <div><div class="tp-an-title">Penggunaan setiap aset</div><div id="tp-an-aset"></div></div>
-              <div><div class="tp-an-title">Tempahan mengikut sektor</div><div id="tp-an-sektor" class="tujuan-breakdown"></div></div>
-              <div><div class="tp-an-title">Hari paling sibuk</div><div id="tp-an-hari" class="tujuan-breakdown"></div></div>
-              <div><div class="tp-an-title">Waktu mula paling kerap</div><div id="tp-an-jam" class="tujuan-breakdown"></div></div>
-              <div><div class="tp-an-title">Tujuan utama</div><div id="tp-an-tujuan" class="tujuan-breakdown"></div></div>
-              <div><div class="tp-an-title">Destinasi kenderaan &amp; bot</div><div id="tp-an-destinasi" class="tujuan-breakdown"></div></div>
-            </div>
+            <div id="tpa-tindakan-cards" class="tpa-action-cards"></div>
+            <div id="tpa-hari-ini" class="tpa-hari-ini"></div>
+            <div id="tpa-tindakan-list" class="tp-book-list" style="margin-top:12px;"></div>
           </div>
-
+          </div>
+          <div class="tpa-pane" id="tpa-pane-tempahan" style="display:none;">
           <div class="insights-panel">
             <div class="tp-head-row">
               <div class="insights-title" style="margin:0;"><i class="fa-solid fa-calendar-week"></i> Kalendar Tempahan</div>
               <div class="tp-head-actions">
                 <div class="tp-types" id="tp-admin-types"></div>
+                <button type="button" class="tp-btn tp-btn-primary" onclick="tpAdminBagiPihak()"><i class="fa-solid fa-user-plus"></i> Tempah bagi pihak staf</button>
               </div>
             </div>
             <div class="tp-weeknav">
@@ -3159,7 +3211,8 @@
               <button type="button" class="tp-btn tp-btn-outline" onclick="tpAdminShiftWeek(7)" aria-label="Minggu seterusnya"><i class="fa-solid fa-chevron-right"></i></button>
               <button type="button" class="tp-btn tp-btn-outline" onclick="tpAdminShiftWeek(0)">Minggu ini</button>
             </div>
-            <div class="table-container"><table class="tp-grid" id="tp-admin-grid"></table></div>
+            <div class="table-container tp-grid-wrap tpa-grid-wrap"><table class="tp-grid" id="tp-admin-grid"></table></div>
+            <p class="tp-hint" style="margin-bottom:0;">Klik slot hijau untuk menempah bagi pihak staf. Bilik yang ditutup ditanda merah.</p>
           </div>
 
           <div class="insights-panel">
@@ -3170,25 +3223,66 @@
                 <button type="button" class="tp-btn tp-btn-outline" onclick="tpPrint('admin')"><i class="fa-solid fa-print"></i> Cetak</button>
               </div>
             </div>
-            <div class="tp-list-filters">
+            <div class="tpa-filter-bar">
+              <div class="tpa-search">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <label for="tp-al-cari" class="tp-sr">Cari program atau pemohon</label>
+                <input id="tp-al-cari" type="search" placeholder="Cari program, pemohon atau pegawai teknikal" oninput="tpAdminRenderList()">
+              </div>
               <div>
-                <label for="tp-al-bilik" class="tp-label">Bilik</label>
+                <label for="tp-al-tempoh" class="tp-sr">Tempoh</label>
+                <select id="tp-al-tempoh" class="form-select" onchange="document.getElementById('tp-al-tarikh').value='';tpAdminLoadList()">
+                  <option value="akan">30 hari akan datang</option>
+                  <option value="lepas30">30 hari lepas</option>
+                  <option value="lepas90">90 hari lepas</option>
+                </select>
+              </div>
+              <div>
+                <label for="tp-al-tarikh" class="tp-sr">Tarikh tertentu</label>
+                <input type="date" id="tp-al-tarikh" class="form-input" onchange="tpAdminLoadList()" title="Tarikh tertentu">
+              </div>
+              <div>
+                <label for="tp-al-bilik" class="tp-sr">Bilik</label>
                 <select id="tp-al-bilik" class="form-select" onchange="tpAdminLoadList()"></select>
               </div>
-              <div>
-                <label for="tp-al-tarikh" class="tp-label">Tarikh</label>
-                <input type="date" id="tp-al-tarikh" class="form-input" onchange="tpAdminLoadList()">
-              </div>
-              <div class="tp-list-actions">
-                <button type="button" class="tp-btn tp-btn-outline" onclick="document.getElementById('tp-al-tarikh').value='';tpAdminLoadList()">30 hari akan datang</button>
-              </div>
             </div>
+            <div class="tpa-chips" id="tp-al-chips" role="tablist" aria-label="Status tempahan"></div>
             <p class="tp-hint" id="tp-al-range"></p>
             <div id="tp-al-list" class="tp-book-list"></div>
             <div class="tp-an-title" style="margin-top:1rem;">Jadual Pasukan Teknikal</div>
             <div id="tp-al-tech" class="tp-tech-list"></div>
           </div>
 
+          </div>
+          <div class="tpa-pane" id="tpa-pane-analisis" style="display:none;">
+          <div class="insights-panel">
+            <div class="tp-head-row">
+              <div class="insights-title" style="margin:0;"><i class="fa-solid fa-chart-column"></i> Analisis Tempahan</div>
+              <div class="tp-head-actions">
+                <label for="tp-an-month" class="tp-label-inline">Bulan</label>
+                <input type="month" id="tp-an-month" class="form-input tp-input-sm" onchange="tpAdminRenderAnalysis()">
+                <button type="button" class="tp-btn tp-btn-outline" onclick="tpAdminExport()"><i class="fa-solid fa-file-excel"></i> Excel</button>
+              </div>
+            </div>
+            <p class="tp-hint">Kadar penggunaan dikira daripada waktu tempahan Isnin–Jumaat, 7:30 pagi–5:00 petang. Tempahan yang dibatalkan tidak dikira.</p>
+            <div id="tp-an-cards" class="tp-cards"></div>
+            <div class="tp-an-grid">
+              <div><div class="tp-an-title">Penggunaan setiap aset</div><div id="tp-an-aset"></div></div>
+              <div><div class="tp-an-title">Tempahan mengikut sektor</div><div id="tp-an-sektor" class="tujuan-breakdown"></div></div>
+              <div><div class="tp-an-title">Hari paling sibuk</div><div id="tp-an-hari" class="tujuan-breakdown"></div></div>
+              <div><div class="tp-an-title">Waktu mula paling kerap</div><div id="tp-an-jam" class="tujuan-breakdown"></div></div>
+              <div><div class="tp-an-title">Tujuan utama</div><div id="tp-an-tujuan" class="tujuan-breakdown"></div></div>
+              <div id="tp-an-destinasi-wrap"><div class="tp-an-title">Destinasi kenderaan &amp; bot</div><div id="tp-an-destinasi" class="tujuan-breakdown"></div></div>
+            </div>
+          </div>
+
+          </div>
+          <div class="tpa-pane" id="tpa-pane-tetapan" style="display:none;">
+          <div class="insights-panel">
+            <div class="insights-title"><i class="fa-solid fa-list-check"></i> Senarai Semak Tetapan</div>
+            <p class="tp-hint">Pastikan tetapan ini lengkap supaya memo dan tugasan Pasukan Teknikal berjalan dengan betul.</p>
+            <div id="tpa-semak" class="tpa-semak"></div>
+          </div>
           <div class="insights-panel">
             <div class="insights-title"><i class="fa-solid fa-user-gear"></i> Senarai Pasukan Teknikal</div>
             <p class="tp-hint">Hanya staf dalam senarai ini boleh dipilih sebagai pegawai teknikal. Pasukan Teknikal terhad kepada staf <strong>Sektor Pengurusan (SP)</strong> dan <strong>PTIS</strong> sahaja. Membuang seseorang tidak membatalkan tugasan sedia ada.</p>
@@ -3213,8 +3307,23 @@
             <div id="tp-kj"></div>
           </div>
 
+          <div class="insights-panel" id="tpa-tutup-panel">
+            <div class="insights-title"><i class="fa-solid fa-door-closed"></i> Tutup Bilik pada Tarikh Tertentu</div>
+            <p class="tp-hint">Untuk cuti umum, majlis rasmi atau penyelenggaraan. Staf tidak boleh menempah bilik pada tarikh ini. Tempahan sedia ada <strong>tidak</strong> dibatalkan secara automatik; senarainya akan dipaparkan untuk tindakan anda.</p>
+            <form class="tpa-tutup-form" onsubmit="tpAdminTutupBilik(event)">
+              <div><label for="tpa-tutup-bilik" class="tp-label">Bilik</label><select id="tpa-tutup-bilik" class="form-select"></select></div>
+              <div><label for="tpa-tutup-dari" class="tp-label">Dari</label><input type="date" id="tpa-tutup-dari" class="form-input" required></div>
+              <div><label for="tpa-tutup-hingga" class="tp-label">Hingga</label><input type="date" id="tpa-tutup-hingga" class="form-input" required></div>
+              <div class="tpa-tutup-sebab"><label for="tpa-tutup-sebab" class="tp-label">Sebab</label><input id="tpa-tutup-sebab" class="form-input" maxlength="150" required placeholder="Cth: Cuti Umum Hari Krismas"></div>
+              <button type="submit" class="submit-btn" style="margin-top:0;width:auto;padding:10px 16px;align-self:end;"><i class="fa-solid fa-lock"></i> Tutup</button>
+            </form>
+            <div id="tpa-tutup-list" class="tpa-tutup-list"></div>
+          </div>
           <div class="insights-panel">
-            <div class="insights-title"><i class="fa-solid fa-boxes-stacked"></i> Urus Aset</div>
+            <div class="tp-head-row" style="margin-bottom:0.5rem;">
+              <div class="insights-title" style="margin:0;"><i class="fa-solid fa-boxes-stacked"></i> Urus Aset</div>
+              <label class="tp-label-inline" style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="tpa-aset-semua" onchange="tpAdminRenderAset()"> Tunjuk aset tidak aktif</label>
+            </div>
             <form id="tp-aset-form" class="tp-aset-form" onsubmit="tpAdminSaveAset(event)">
               <input type="hidden" id="tp-a-id">
               <div>
@@ -3316,6 +3425,7 @@
           <button class="submit-btn" style="width: auto; padding: 12px 30px; margin: 0 auto; display: inline-flex;" onclick="switchTab('borang')">
             <i class="fa-solid fa-plus"></i> <span data-i18n="home.newRecord">Daftar Pergerakan Baru</span>
           </button>
+          </div>
         </div>
       </div>
 
@@ -3736,6 +3846,10 @@
           <li data-s="3"><span>3</span> Pasukan Teknikal</li>
         </ol>
         <div class="tp-form-grid">
+          <div class="tp-span-2 tpa-bagi-pihak" id="tp-f-untuk-wrap" data-step="1" style="display:none;">
+            <label for="tp-f-untuk" class="tp-label"><i class="fa-solid fa-user-shield"></i> Tempah bagi pihak staf <span class="req-star">*</span></label>
+            <select id="tp-f-untuk" class="form-select" style="padding-left:14px;" onchange="tpSetBagiPihak(this.value)"></select>
+          </div>
           <div data-step="1">
             <label for="tp-f-jenis" class="tp-label">Jenis</label>
             <select id="tp-f-jenis" class="form-select" onchange="tpFillAsetOptions();tpRefreshPegawai()" required>
@@ -3834,6 +3948,17 @@
           <button type="submit" class="submit-btn" id="tp-step-submit" style="margin-top:0;width:auto;padding:10px 18px;"><i class="fa-solid fa-magnifying-glass"></i> Semak &amp; Teruskan</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- e-Tempahan: sejarah tempahan (admin) -->
+  <div id="tp-sejarah-overlay" class="tp-overlay" style="display:none;" onclick="if(event.target===this)this.style.display='none'">
+    <div class="tp-modal" role="dialog" aria-modal="true" aria-labelledby="tp-sejarah-title" style="max-width:520px;">
+      <div class="tp-modal-head">
+        <h3 id="tp-sejarah-title"><i class="fa-solid fa-clock-rotate-left"></i> Sejarah Tempahan</h3>
+        <button type="button" class="tp-close" onclick="document.getElementById('tp-sejarah-overlay').style.display='none'" aria-label="Tutup">&times;</button>
+      </div>
+      <div id="tp-sejarah-body"></div>
     </div>
   </div>
 
