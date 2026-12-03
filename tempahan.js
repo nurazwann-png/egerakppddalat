@@ -2064,3 +2064,23 @@ if ('serviceWorker' in navigator) {
     }
   });
 }
+
+
+// ── Admin: e-mel ujian (memo PDF contoh) kepada semua ahli Pasukan Teknikal ──
+async function tpAdminEmelUjian(btn) {
+  const n = (tp.admin.pt || []).filter(p => !p.nyahaktif_at).length;
+  if (!(await tpAskToast(`Hantar e-mel ujian beserta memo PDF contoh kepada ${n} ahli Pasukan Teknikal? Setiap ahli menerima satu e-mel bertanda [UJIAN].`, 'Ya, hantar', 'Batal'))) return;
+  btn.disabled = true;
+  const box = document.getElementById('tpa-emel-ujian-hasil');
+  box.innerHTML = '<div class="tp-empty"><i class="fa-solid fa-spinner fa-spin"></i> Menghantar…</div>';
+  const r = await tpApi('/admin/pasukan-teknikal/emel-ujian', { method: 'POST', admin: true, body: {} });
+  btn.disabled = false;
+  if (!r.ok) { box.innerHTML = ''; showToast(r.data.error || 'Gagal menghantar e-mel ujian.', 'error'); return; }
+  const hasil = r.data.hasil || [];
+  const ok = hasil.filter(h => h.status === 'dihantar').length;
+  box.innerHTML = `<div class="tpa-semak-item ${ok === hasil.length ? 'ok' : 'warn'}" style="margin:6px 0 10px;">
+    <i class="fa-solid ${ok === hasil.length ? 'fa-circle-check' : 'fa-triangle-exclamation'}"></i>
+    <div><b>${ok}/${hasil.length} e-mel diterima oleh pelayan e-mel</b><span>Penghantar: ${tpEsc(r.data.penghantar || '')}. Minta setiap ahli menyemak Inbox dan Spam untuk e-mel bertanda [UJIAN].</span>
+    <ul style="margin:6px 0 0 16px;padding:0;">${hasil.map(h => `<li>${tpEsc(h.nama)} (${tpEsc(h.email)}): <strong>${tpEsc(h.status)}</strong></li>`).join('')}</ul></div></div>`;
+  showToast(`${ok} e-mel ujian dihantar.`, ok ? 'success' : 'error');
+}

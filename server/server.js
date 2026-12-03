@@ -3233,6 +3233,48 @@ const server = http.createServer(async (req, res) => {
         sendJSON(res, 200, rows);
         return;
       }
+      // POST /api/admin/pasukan-teknikal/emel-ujian — e-mel ujian (memo PDF contoh) kepada setiap ahli Pasukan Teknikal
+      if (url.pathname === '/api/admin/pasukan-teknikal/emel-ujian' && req.method === 'POST') {
+        if (!process.env.SMTP_USER || !process.env.SMTP_PASS) { sendJSON(res, 400, { error: 'E-mel belum dikonfigurasi (SMTP).' }); return; }
+        const { rows: ahli } = await pool.query(
+          `SELECT s.nama, s.jawatan, s.sektor, LOWER(s.email) AS email FROM pasukan_teknikal p JOIN staff s ON LOWER(s.email) = LOWER(p.email)
+           WHERE s.nyahaktif_at IS NULL ORDER BY s.nama`);
+        const hasil = [];
+        for (const a of ahli) {
+          if (/\.(test|demo)$/i.test(a.email)) { hasil.push({ nama: a.nama, email: a.email, status: 'dilangkau (alamat ujian)' }); continue; }
+          try {
+            const now = mytNowDt();
+            const memo = buildMemo('lantik', {
+              t: { id: 'ujianemel', tujuan: 'Ujian Penghantaran E-mel e-Gerak', mula: addDaysStr(now.slice(0, 10), 7) + 'T09:00',
+                tamat: addDaysStr(now.slice(0, 10), 7) + 'T10:00', peralatan: [], bantuan_teknikal: 'Ujian sahaja', mod_program: 'bersemuka', penumpang: 1, ruj_memo: 'UJIAN' },
+              aset: { nama: 'Bilik Mutiara' },
+              pegawai: { nama: a.nama, jawatan: a.jawatan || '', sektor: a.sektor || '' },
+              pemohon: { nama: 'Pentadbir e-Gerak PPD Dalat', jawatan: '', sektor: '', email: process.env.SMTP_USER },
+              ketua: [],
+            }, { logoPath: MEMO_LOGO_PATH });
+            const pdf = await memo.pdf();
+            const info = await emailTransporter.sendMail({
+              from: `"e-Gerak PPD Dalat" <${process.env.SMTP_USER}>`, to: a.email,
+              subject: `[UJIAN] ${memo.subject}`,
+              html: `<p style="font-family:Arial;font-size:11pt;"><strong>Ini e-mel UJIAN</strong> daripada sistem e-Gerak PPD Dalat untuk memastikan memo Pasukan Teknikal (dengan lampiran PDF) sampai kepada tuan/puan. Tiada tindakan diperlukan.</p>${memo.cover.html}`,
+              text: `Ini e-mel UJIAN daripada sistem e-Gerak PPD Dalat. Tiada tindakan diperlukan.
+
+${memo.cover.text}`,
+              attachments: [{ filename: memo.filename, content: pdf, contentType: 'application/pdf' }],
+            });
+            const ditolak = (info.rejected || []).length > 0;
+            hasil.push({ nama: a.nama, email: a.email, status: ditolak ? 'ditolak' : 'dihantar' });
+            console.log(`[emel-ujian] ${a.email}: ${ditolak ? 'DITOLAK' : 'diterima'} | ${String(info.response || '').slice(0, 60)}`);
+          } catch (e) {
+            hasil.push({ nama: a.nama, email: a.email, status: 'gagal: ' + e.message.slice(0, 80) });
+            console.error(`[emel-ujian] ${a.email}: ${e.message}`);
+          }
+        }
+        await logAudit('emel_ujian', `Admin menghantar e-mel ujian (memo PDF) kepada ${hasil.filter(h => h.status === 'dihantar').length} ahli Pasukan Teknikal daripada ${process.env.SMTP_USER}`);
+        sendJSON(res, 200, { penghantar: process.env.SMTP_USER, hasil });
+        return;
+      }
+
       if (url.pathname === '/api/admin/pasukan-teknikal' && req.method === 'POST') {
         const em = String(bodyForWrite.email || '').trim().toLowerCase();
         const { rows } = await pool.query('SELECT nama, sektor FROM staff WHERE LOWER(email) = $1 AND nyahaktif_at IS NULL', [em]);

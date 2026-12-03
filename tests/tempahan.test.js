@@ -580,3 +580,8 @@ bilikTest('a large programme can have a technical team: lead plus up to 4 member
     await pool.query(`DELETE FROM staff WHERE email = $1`, [E.email]);
   }
 });
+
+test('test e-mail to the technical team is admin-only', async () => {
+  const r = await call('POST', '/admin/pasukan-teknikal/emel-ujian', { body: {} });
+  assert.ok([401, 403].includes(r.status));
+});

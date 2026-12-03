@@ -3329,7 +3329,11 @@
             <div id="tpa-semak" class="tpa-semak"></div>
           </div>
           <div class="insights-panel">
-            <div class="insights-title"><i class="fa-solid fa-user-gear"></i> Senarai Pasukan Teknikal</div>
+            <div class="tp-head-row" style="margin-bottom:0.5rem;">
+              <div class="insights-title" style="margin:0;"><i class="fa-solid fa-user-gear"></i> Senarai Pasukan Teknikal</div>
+              <button type="button" class="tp-btn tp-btn-outline" id="tpa-emel-ujian-btn" onclick="tpAdminEmelUjian(this)"><i class="fa-solid fa-envelope-circle-check"></i> Hantar e-mel ujian (PDF)</button>
+            </div>
+            <div id="tpa-emel-ujian-hasil"></div>
             <p class="tp-hint">Hanya staf dalam senarai ini boleh dipilih sebagai pegawai teknikal. Pasukan Teknikal terhad kepada staf <strong>Sektor Pengurusan (SP)</strong> dan <strong>PTIS</strong> sahaja. Membuang seseorang tidak membatalkan tugasan sedia ada.</p>
             <form class="tp-pt-form" onsubmit="tpAdminAddTeknikal(event)">
               <label for="tp-pt-staf" class="tp-sr">Pilih staf</label>
