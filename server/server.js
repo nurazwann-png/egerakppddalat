@@ -348,6 +348,10 @@ async function initDb() {
 
   // Kolum untuk scheduled notifications
   await pool.query(`ALTER TABLE movements ADD COLUMN IF NOT EXISTS push_sent_at TEXT`);
+  // Rekod pergerakan yang dijana oleh e-Tempahan (Pasukan Teknikal): satu rekod bagi setiap pegawai bagi setiap tempahan
+  await pool.query(`ALTER TABLE movements ADD COLUMN IF NOT EXISTS tempahan_id TEXT`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_movements_tempahan_pegawai
+                    ON movements (tempahan_id, LOWER(submittedby)) WHERE tempahan_id IS NOT NULL`);
   await pool.query(`ALTER TABLE movements ADD COLUMN IF NOT EXISTS created_at TEXT`);
 
   // e-Tempahan: aset (bot / kenderaan / bilik) dan tempahan. Masa disimpan sebagai
@@ -542,7 +546,7 @@ async function findPergerakanClashes(email, nama, mula, tamat) {
   for (let d = d1; d <= d2 && days.length < 31; d = addDaysStr(d, 1)) days.push(d);
   const { rows } = await pool.query(
     `SELECT tarikh, tujuan, destinasi, masa FROM movements
-     WHERE tarikh = ANY($1::text[]) AND tujuan <> $2
+     WHERE tarikh = ANY($1::text[]) AND tujuan <> $2 AND tempahan_id IS NULL
        AND (LOWER(submittedby) = LOWER($3) OR UPPER(TRIM(nama)) = $4)
      ORDER BY tarikh`, [days, PEJABAT, email || '', normNama(nama)]);
   return rows.filter(m => {
@@ -1419,6 +1423,77 @@ async function refillAutoPejabat(email, tarikh) {
   await insertAutoPejabatIfEmpty(rows[0], tarikh);
 }
 
+// ── Rekod pergerakan automatik Pasukan Teknikal (e-Tempahan → e-Gerak) ──
+// Setiap ketua & ahli pasukan bagi tempahan bilik aktif mendapat satu rekod "Tugas Rasmi Lain"
+// (30 minit sebelum program hingga tamat). Idempoten: id rekod ditentukan oleh (tempahan, pegawai),
+// jadi panggilan berulang hanya mengemas kini rekod yang sama. Rekod lampau tidak disentuh.
+const TP_GERAK_TUJUAN = 'Tugas Rasmi Lain';
+const TP_GERAK_KUNCI = 'Rekod ini dijana oleh e-Tempahan (Pasukan Teknikal). Sebarang perubahan perlu dibuat melalui e-Tempahan.';
+const tpGerakId = (tid, email) => 'tp_' + tid + '_' + crypto.createHash('sha1').update(String(email).toLowerCase()).digest('hex').slice(0, 10);
+let _segerakQ = Promise.resolve();
+// Bersiri: dua penyegerakan tidak berjalan serentak (elak perlumbaan padam/isi semula)
+function segerakPergerakanTeknikal(tempahanId) {
+  const p = _segerakQ.then(() => _segerakPergerakanTeknikal(String(tempahanId)));
+  _segerakQ = p.catch(() => {});
+  return p.catch(e => { console.error('[tp-gerak]', tempahanId, e.message); });
+}
+async function _segerakPergerakanTeknikal(tempahanId) {
+  const today = getMalaysiaDateStr();
+  const { rows } = await pool.query(
+    `SELECT t.id, t.status, t.mula, t.tamat, t.tujuan, t.pegawai_teknikal, a.nama AS aset_nama, a.jenis
+     FROM tempahan t JOIN aset a ON a.id = t.aset_id WHERE t.id = $1`, [tempahanId]);
+  const t = rows[0];
+  const mahu = new Map(); // emel (huruf kecil) → staf
+  if (t && t.status === 'aktif' && t.jenis === 'bilik' && isValidDt(t.mula) && isValidDt(t.tamat) && t.mula.slice(0, 10) >= today) {
+    const emails = [t.pegawai_teknikal, ...(await emelAhli(t.id))]
+      .filter(Boolean).map(e => String(e).trim().toLowerCase());
+    if (emails.length) {
+      const { rows: st } = await pool.query(
+        'SELECT email, nama, sektor FROM staff WHERE LOWER(email) = ANY($1::text[]) AND nyahaktif_at IS NULL', [emails]);
+      for (const x of st) mahu.set(String(x.email).toLowerCase(), x);
+    }
+  }
+  const { rows: ada } = await pool.query('SELECT id, submittedby, tarikh FROM movements WHERE tempahan_id = $1', [tempahanId]);
+  // Pegawai tidak lagi bertugas / tempahan dibatalkan: padam rekod (hari ini dan akan datang sahaja)
+  for (const m of ada) {
+    if (mahu.has(String(m.submittedby).toLowerCase()) || m.tarikh < today) continue;
+    await pool.query('DELETE FROM movements WHERE id = $1 AND tempahan_id = $2', [m.id, tempahanId]);
+    await refillAutoPejabat(m.submittedby, m.tarikh);
+  }
+  if (!mahu.size) return;
+  const tarikh = t.mula.slice(0, 10);
+  const sedia = msToDt(Math.max(dtToMs(t.mula) - BILIK_SEDIA_MINIT * 60000, dtToMs(tarikh + 'T00:00')));
+  const masa = `${sedia.slice(11)} - ${t.tamat.slice(0, 10) === tarikh ? t.tamat.slice(11) : '23:59'}`;
+  const destinasi = `PPD Dalat – ${t.aset_nama}`.slice(0, 300);
+  const nota = `Pasukan Teknikal: ${t.tujuan} (dijana oleh e-Tempahan)`.slice(0, 1000);
+  for (const x of mahu.values()) {
+    const lama = ada.find(m => String(m.submittedby).toLowerCase() === String(x.email).toLowerCase());
+    await pool.query(
+      `INSERT INTO movements (id, nama, tarikh, destinasi, tujuan, nota, masa, submittedby, sektor, created_at, tempahan_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       ON CONFLICT (id) DO UPDATE SET nama = EXCLUDED.nama, tarikh = EXCLUDED.tarikh, destinasi = EXCLUDED.destinasi,
+         tujuan = EXCLUDED.tujuan, nota = EXCLUDED.nota, masa = EXCLUDED.masa, sektor = EXCLUDED.sektor,
+         push_sent_at = CASE WHEN movements.tarikh <> EXCLUDED.tarikh OR movements.masa <> EXCLUDED.masa
+                             THEN NULL ELSE movements.push_sent_at END`,
+      [lama ? lama.id : tpGerakId(t.id, x.email), x.nama, tarikh, destinasi, TP_GERAK_TUJUAN, nota, masa,
+       x.email, x.sektor || 'SPr', new Date().toISOString(), t.id]);
+    await removeAutoPejabat(x.email, x.nama, tarikh);
+    if (lama && lama.tarikh !== tarikh) await refillAutoPejabat(x.email, lama.tarikh);
+  }
+}
+// Jaring keselamatan: selaraskan semua tempahan akan datang yang mempunyai Pasukan Teknikal / rekod janaan
+async function segerakSemuaPergerakanTeknikal() {
+  const today = getMalaysiaDateStr();
+  const { rows } = await pool.query(
+    `SELECT id FROM tempahan t
+     WHERE t.mula >= $1 AND ((t.pegawai_teknikal IS NOT NULL AND t.pegawai_teknikal <> '')
+                             OR EXISTS (SELECT 1 FROM tempahan_ahli ah WHERE ah.tempahan_id = t.id))
+     UNION SELECT DISTINCT tempahan_id FROM movements WHERE tempahan_id IS NOT NULL AND tarikh >= $2`,
+    [today + 'T00:00', today]);
+  for (const r of rows) await segerakPergerakanTeknikal(r.id);
+  return rows.length;
+}
+
 // Buang rekod auto yang wujud bersama rekod sebenar, dan rekod auto berganda.
 // Hanya menyentuh rekod submittedby = 'system'.
 async function cleanupAutoPejabat() {
@@ -1729,6 +1804,7 @@ async function jalankanTugasBerjadual() {
       await jalan('sahkan-tugasan', peringatanSahkanTugasan);
       await jalan('peringatan-tempahan', sendTempahanReminders);
       await jalan('eskalasi', eskalasiKonflikTeknikal);
+      await jalan('pergerakan-teknikal', segerakSemuaPergerakanTeknikal);
     }
     return { ok: true, ms: Date.now() - mula };
   } finally {
@@ -1740,7 +1816,7 @@ async function jalankanTugasBerjadual() {
 const HAD_RINGKASAN = 3;
 async function hantarDenganRingkasan(items, { tajukSatu, tajukBanyak, tag, urlRingkasan }) {
   if (!items.length) return;
-  const asas = { icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url: urlRingkasan || '/' } };
+  const asas = { icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', data: { url: urlRingkasan || '/' } };
   if (items.length <= HAD_RINGKASAN) {
     for (const it of items) {
       await sendPushToAll({ ...asas, data: { url: it.url || asas.data.url }, title: it.tajuk || tajukSatu, body: it.teks, tag: `${tag}-${it.id}` })
@@ -1961,8 +2037,8 @@ const server = http.createServer(async (req, res) => {
       }
       const sektor = url.searchParams.get('sektor');
       const { rows } = sektor
-        ? await pool.query('SELECT id, nama, tarikh, destinasi, tujuan, nota, masa, submittedby AS "submittedBy", sektor FROM movements WHERE sektor = $1 ORDER BY tarikh DESC', [sektor])
-        : await pool.query('SELECT id, nama, tarikh, destinasi, tujuan, nota, masa, submittedby AS "submittedBy", sektor FROM movements ORDER BY tarikh DESC');
+        ? await pool.query('SELECT id, nama, tarikh, destinasi, tujuan, nota, masa, submittedby AS "submittedBy", sektor, tempahan_id AS "tempahanId" FROM movements WHERE sektor = $1 ORDER BY tarikh DESC', [sektor])
+        : await pool.query('SELECT id, nama, tarikh, destinasi, tujuan, nota, masa, submittedby AS "submittedBy", sektor, tempahan_id AS "tempahanId" FROM movements ORDER BY tarikh DESC');
       sendJSON(res, 200, rows);
       return;
     }
@@ -1997,7 +2073,7 @@ const server = http.createServer(async (req, res) => {
 
       // Rekod sendiri pada hari sama dengan masa bertindih: minta pengesahan, ganti jika replace=true
       const { rows: sameDay } = await pool.query(
-        `SELECT id, tarikh, destinasi, tujuan, masa FROM movements WHERE submittedby = $1 AND tarikh = $2 AND id <> $3`,
+        `SELECT id, tarikh, destinasi, tujuan, masa FROM movements WHERE submittedby = $1 AND tarikh = $2 AND id <> $3 AND tempahan_id IS NULL`,
         [submittedBy, tarikh, id]
       );
       const clashes = sameDay.filter(r => masaOverlaps(r.masa, masa));
@@ -2011,7 +2087,7 @@ const server = http.createServer(async (req, res) => {
       // Rekod yang akan diganti (bertindih / Berada di Pejabat sendiri) tidak dikira.
       const { rows: existing } = await pool.query(
         `SELECT id FROM movements WHERE submittedby = $1 AND tarikh = $2 AND destinasi = $3 AND tujuan = $4
-         AND tujuan <> 'Berada di Pejabat' AND NOT (id = ANY($5::text[]))`,
+         AND tujuan <> 'Berada di Pejabat' AND tempahan_id IS NULL AND NOT (id = ANY($5::text[]))`,
         [submittedBy, tarikh, destinasi, tujuan, clashIds]
       );
       if (existing.length > 0) {
@@ -2020,7 +2096,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       if (clashIds.length) {
-        await pool.query('DELETE FROM movements WHERE submittedby = $1 AND id = ANY($2::text[])',
+        await pool.query('DELETE FROM movements WHERE submittedby = $1 AND id = ANY($2::text[]) AND tempahan_id IS NULL',
           [submittedBy, clashIds]);
       }
       // Remove any 'Berada di Pejabat' records for this staff+date (auto or manual) before inserting real record
@@ -2085,11 +2161,15 @@ const server = http.createServer(async (req, res) => {
       if (groupRows.some(r => r.submittedby !== email)) {
         sendJSON(res, 403, { error: 'Anda hanya boleh mengedit rekod sendiri' }); return;
       }
+      if (groupRows.some(r => r.tempahan_id)) {
+        sendJSON(res, 400, { error: TP_GERAK_KUNCI }); return;
+      }
 
       // Rekod lain milik staf pada tarikh baharu (bukan dalam urusan ini, bukan Berada di Pejabat yang akan diganti)
       const { rows: others } = await pool.query(
         `SELECT id, tarikh, destinasi, tujuan, masa FROM movements
          WHERE submittedby = $1 AND tarikh = ANY($2::text[]) AND NOT (id = ANY($3::text[])) AND tujuan <> 'Berada di Pejabat'
+           AND tempahan_id IS NULL
          ORDER BY tarikh`,
         [email, newDates, ids]
       );
@@ -2118,7 +2198,7 @@ const server = http.createServer(async (req, res) => {
       try {
         await client.query('BEGIN');
         if (clashIds.length) {
-          await client.query('DELETE FROM movements WHERE submittedby = $1 AND id = ANY($2::text[])', [email, clashIds]);
+          await client.query('DELETE FROM movements WHERE submittedby = $1 AND id = ANY($2::text[]) AND tempahan_id IS NULL', [email, clashIds]);
         }
         await client.query(
           `DELETE FROM movements WHERE submittedby = $1 AND tarikh = ANY($2::text[]) AND tujuan = 'Berada di Pejabat' AND NOT (id = ANY($3::text[]))`,
@@ -2420,6 +2500,7 @@ const server = http.createServer(async (req, res) => {
           for (let i = 0; i < ids.length; i++) {
             if (siri[i].pegawai_teknikal) { await notifyTeknikal(siri[i].pegawai_teknikal, { id: ids[i], ...siri[i] }, v.aset.nama); await lantikBaru(ids[i]); }
             for (const em of siri[i].ahli_teknikal || []) await lantikAhli(ids[i], em, { id: ids[i], ...siri[i] }, v.aset.nama);
+            await segerakPergerakanTeknikal(ids[i]);
           }
           await logAudit('tempahan', `${bagiPihak ? 'Admin bagi pihak ' : ''}${email} menempah ${v.aset.nama} secara berulang (${ulang.jenis}, ${ids.length} kali) bermula ${siri[0].mula}`);
           if (bagiPihak) {
@@ -2486,6 +2567,7 @@ const server = http.createServer(async (req, res) => {
         await notifyTeknikal(d.pegawai_teknikal, { id, ...d }, v.aset.nama);
         if (d.pegawai_teknikal) await lantikBaru(id);
         for (const em of d.ahli_teknikal || []) await lantikAhli(id, em, { id, ...d }, v.aset.nama);
+        await segerakPergerakanTeknikal(id);
         sendJSON(res, 201, { ok: true, id, aset: { id: v.aset.id, nama: v.aset.nama, jenis: v.aset.jenis } });
         return;
       }
@@ -2543,6 +2625,7 @@ const server = http.createServer(async (req, res) => {
             memoLater('pindaan', id, { pegawai: em });
           }
         }
+        await segerakPergerakanTeknikal(id);
         sejarah(id, 'Butiran tempahan diubah oleh pemohon', email);
         sendJSON(res, 200, { ok: true, id, aset: { id: v.aset.id, nama: v.aset.nama, jenis: v.aset.jenis } });
         return;
@@ -2587,6 +2670,7 @@ const server = http.createServer(async (req, res) => {
         memoLater('batal', id, { pegawai: email, sebabBatal: `tuan/puan telah digantikan oleh ${pt[0].nama} (pegawai asal mempunyai pergerakan dalam e-Gerak)` });
         sendPushToEmail(cur.email, { title: 'Pegawai teknikal ditukar', body: `${namaSaya} digantikan oleh ${pt[0].nama} bagi "${cur.tujuan}" (${cur.aset_nama}).`, tag: `tempahan-${id}` }).catch(() => {});
         await logAudit('ganti_teknikal', `${namaSaya} menetapkan ${pt[0].nama} sebagai pengganti Pasukan Teknikal bagi "${cur.tujuan}" (${cur.aset_nama}, ${cur.mula.replace('T', ' ')})`);
+        await segerakPergerakanTeknikal(id);
         sejarah(id, `${namaSaya} menyerahkan tugasan kepada pengganti ${pt[0].nama}`, namaSaya);
         sendJSON(res, 200, { ok: true, pengganti: pt[0].nama });
         return;
@@ -2610,6 +2694,7 @@ const server = http.createServer(async (req, res) => {
         }
         for (const em of await emelAhli(id)) await notifyTeknikal(em, cur, '', `Program dibatalkan: ${sb.sebab}`);
         await memoSemuaAhli('batal', id, { sebabBatal: `${sebabAyat(sb.sebab)} (dibatalkan oleh pemohon)` });
+        await segerakPergerakanTeknikal(id);
         sejarah(id, `Dibatalkan oleh pemohon: ${sb.sebab}`, cur.nama);
         sendJSON(res, 200, { ok: true });
         return;
@@ -2653,6 +2738,7 @@ const server = http.createServer(async (req, res) => {
 
       const isOwner = requesterEmail && record.submittedby === requesterEmail;
       const isAdmin = await isValidAdminSession(token);
+      if (record.tempahan_id) { sendJSON(res, 400, { error: TP_GERAK_KUNCI }); return; }
 
       if (!isOwner && !isAdmin) {
         sendJSON(res, 403, { error: 'You may only delete your own records' });
@@ -2680,6 +2766,7 @@ const server = http.createServer(async (req, res) => {
       if (!requesterEmail || record.submittedby !== requesterEmail) {
         sendJSON(res, 403, { error: 'Anda hanya boleh mengedit rekod sendiri' }); return;
       }
+      if (record.tempahan_id) { sendJSON(res, 400, { error: TP_GERAK_KUNCI }); return; }
 
       const destinasi = (body.destinasi || record.destinasi).trim();
       const tujuan = (body.tujuan || record.tujuan).trim();
@@ -3333,6 +3420,7 @@ ${memo.cover.text}`,
           await notifyTeknikal(cur.pegawai_teknikal, cur, cur.aset_nama, 'Tugasan teknikal anda telah ditukar kepada pegawai lain');
           memoLater('batal', id, { pegawai: cur.pegawai_teknikal, sebabBatal: 'pegawai lain telah ditetapkan oleh penyelaras' });
         }
+        await segerakPergerakanTeknikal(id);
         sejarah(id, pegawai ? 'Penyelaras menukar pegawai teknikal' : 'Penyelaras membuang pegawai teknikal', 'Admin');
         await logAudit('tukar_teknikal', `Admin menetapkan pegawai teknikal ${pegawai || '(tiada)'} bagi "${cur.tujuan}" (${cur.aset_nama}, ${cur.mula.replace('T', ' ')})`);
         sendJSON(res, 200, { ok: true });
@@ -3350,6 +3438,7 @@ ${memo.cover.text}`,
           const em = decodeURIComponent(ahliM[2] || '').toLowerCase();
           if (!(await emelAhli(id)).includes(em)) { sendJSON(res, 404, { error: 'Ahli tidak dijumpai.' }); return; }
           await buangAhli(id, em, 'tuan/puan dikeluarkan daripada pasukan oleh penyelaras', cur, cur.aset_nama);
+          await segerakPergerakanTeknikal(id);
           await logAudit('tukar_teknikal', `Admin mengeluarkan ${em} daripada Pasukan Teknikal "${cur.tujuan}"`);
           sendJSON(res, 200, { ok: true });
           return;
@@ -3362,6 +3451,7 @@ ${memo.cover.text}`,
         if (sedia.includes(em)) { sendJSON(res, 400, { error: 'Pegawai itu sudah dalam pasukan.' }); return; }
         await pool.query(`UPDATE tempahan SET perlu_teknikal = true, updated_at = $1 WHERE id = $2`, [new Date().toISOString(), id]);
         await lantikAhli(id, em, cur, cur.aset_nama);
+        await segerakPergerakanTeknikal(id);
         await logAudit('tukar_teknikal', `Admin menambah ${em} sebagai ahli Pasukan Teknikal "${cur.tujuan}"`);
         sendJSON(res, 201, { ok: true });
         return;
@@ -3410,6 +3500,7 @@ ${memo.cover.text}`,
         }
         for (const em of await emelAhli(id)) await notifyTeknikal(em, cur, cur.aset_nama, `Program dibatalkan: ${sb.sebab}`);
         await memoSemuaAhli('batal', id, { sebabBatal: `${sebabAyat(sb.sebab)} (dibatalkan oleh penyelaras)` });
+        await segerakPergerakanTeknikal(id);
         sejarah(id, `Dibatalkan oleh penyelaras: ${sb.sebab}`, 'Admin');
         await logAudit('batal_tempahan', `Admin membatalkan tempahan ${cur.aset_nama} oleh ${cur.nama} (${cur.mula.replace('T', ' ')}, "${cur.tujuan}") — sebab: ${sb.sebab}`);
         sendJSON(res, 200, { ok: true });
@@ -3570,7 +3661,7 @@ ${memo.cover.text}`,
       sendPushToAll({
         title: `Pemakluman: ${tajuk.trim()}`.slice(0, 120),
         body: `${ringkas.length > 140 ? ringkas.slice(0, 137) + '…' : ringkas} — ${resolvedNama}${resolvedSektor ? ` (${resolvedSektor})` : ''}`,
-        icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+        icon: '/icons/icon-192.png', badge: '/icons/badge-96.png',
         tag: `notis-${id}`, data: { url: `/?buka=pemakluman&id=${encodeURIComponent(id)}` },
       }).catch(e => console.error('[push-notis]', e.message));
       return;
@@ -3636,7 +3727,7 @@ ${memo.cover.text}`,
         await webpush.sendNotification(JSON.parse(rows[0].subscription), JSON.stringify({
           title: 'Notifikasi e-Gerak berfungsi ✓',
           body: 'Peranti ini akan menerima notifikasi pergerakan, pemakluman, tugasan dan penggunaan bilik.',
-          icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: `ujian-${Date.now()}`, data: { url: '/' },
+          icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', tag: `ujian-${Date.now()}`, data: { url: '/' },
         }));
         sendJSON(res, 200, { ok: true });
       } catch (err) {
@@ -3927,6 +4018,9 @@ initDb()
         // Sentiasa dilepaskan supaya permintaan rekod tidak tergantung walaupun pembetulan gagal
         _markStartupReady();
         await ensureBilikPpd().catch(e => console.error('[tempahan] Gagal menyediakan bilik:', e.message));
+        await segerakSemuaPergerakanTeknikal()
+          .then(n => n && console.log(`[tp-gerak] ${n} tempahan diselaraskan dengan e-Gerak`))
+          .catch(e => console.error('[tp-gerak] Gagal menyelaraskan:', e.message));
       }
       await ensureAutoFillCurrent().catch(e => console.error('[auto-pejabat]', e.message));
     })();

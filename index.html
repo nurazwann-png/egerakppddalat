@@ -6820,7 +6820,8 @@
           ? `${fmtDate(group[0].tarikh)} —<br>${fmtDate(group[group.length - 1].tarikh)}`
           : fmtDate(r.tarikh);
         const ids = JSON.stringify(group.map(x => x.id)).replace(/"/g, "'");
-        const actions = isAuto
+        const actions = r.tempahanId ? `<span title="Dijana oleh e-Tempahan (Pasukan Teknikal). Ubah melalui e-Tempahan." style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;font-size:0.6rem;line-height:1.1;white-space:nowrap;letter-spacing:-0.01em;font-weight:700;color:#0e7490;background:rgba(14,116,144,0.12);border:1px solid rgba(14,116,144,0.35);border-radius:6px;padding:4px 4px;"><i class="fa-solid fa-calendar-check" style="font-size:0.8rem;"></i>e-Tempahan</span>`
+          : isAuto
           ? `<span style="font-size:0.7rem;font-weight:700;color:var(--text-muted);border:1px dashed var(--border-color);border-radius:4px;padding:2px 6px;">Auto</span>`
           : `<div style="display:flex;gap:4px;justify-content:center;">
               <button class="action-btn" onclick="openEditModal(${ids})" title="Edit Rekod" style="background:rgba(14,116,144,0.25);border-color:rgba(14,116,144,0.4);"><i class="fa-solid fa-pen"></i></button>
@@ -8449,7 +8450,7 @@
       // 1. Bucket by identity
       const buckets = {};
       for (const rec of records) {
-        const key = [rec.nama, rec.destinasi, rec.tujuan, rec.nota, rec.masa || '', rec.submittedBy].join('\x00');
+        const key = [rec.nama, rec.destinasi, rec.tujuan, rec.nota, rec.masa || '', rec.submittedBy, rec.tempahanId || ''].join('\x00');
         if (!buckets[key]) buckets[key] = [];
         buckets[key].push(rec);
       }
@@ -8537,7 +8538,8 @@
 
         const isOwnRecord = record.submittedBy && currentUserSession && record.submittedBy === currentUserSession.email;
         const ids = JSON.stringify(group.map(r => r.id));
-        const deleteCell = isOwnRecord
+        const deleteCell = record.tempahanId ? `<span title="Dijana oleh e-Tempahan (Pasukan Teknikal). Ubah melalui e-Tempahan." style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;font-size:0.6rem;line-height:1.1;white-space:nowrap;letter-spacing:-0.01em;font-weight:700;color:#0e7490;background:rgba(14,116,144,0.12);border:1px solid rgba(14,116,144,0.35);border-radius:6px;padding:4px 4px;"><i class="fa-solid fa-calendar-check" style="font-size:0.8rem;"></i>e-Tempahan</span>`
+          : isOwnRecord
           ? `<div style="display:flex;gap:4px;justify-content:center;">
               <button class="action-btn" onclick="openEditModal(${ids.replace(/"/g, "'")})" title="Edit Rekod" style="background:rgba(14,116,144,0.25);border-color:rgba(14,116,144,0.4);">
                 <i class="fa-solid fa-pen"></i>
@@ -8615,6 +8617,10 @@
       const isOwnRecord = record.submittedBy && currentUserSession && record.submittedBy === currentUserSession.email;
       if (!isOwnRecord) {
         showToast('Anda hanya boleh memadam rekod yang anda hantar sendiri.', 'error');
+        return;
+      }
+      if (record.tempahanId) {
+        showToast('Rekod ini dijana oleh e-Tempahan. Sebarang perubahan perlu dibuat melalui e-Tempahan.', 'error');
         return;
       }
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ppd-dalat-v26';
+const CACHE_NAME = 'ppd-dalat-v28';
 
 const APP_SHELL = [
   './',
@@ -7,6 +7,7 @@ const APP_SHELL = [
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './icons/badge-96.png',
   './fa/css/all.min.css',
   './fa/webfonts/fa-solid-900.woff2',
   './fa/webfonts/fa-regular-400.woff2',
@@ -43,7 +44,7 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(data.title, {
       body: data.body,
       icon: data.icon || '/icons/icon-192.png',
-      badge: data.badge || '/icons/icon-192.png',
+      badge: data.badge || '/icons/badge-96.png',
       tag: data.tag || 'egenak-push',
       renotify: true,
       data: data.data || {}

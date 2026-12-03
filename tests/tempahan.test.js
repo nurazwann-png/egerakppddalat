@@ -577,6 +577,94 @@ bilikTest('a large programme can have a technical team: lead plus up to 4 member
   } finally {
     await pool.query(`DELETE FROM tempahan_ahli WHERE email = $1`, [E.email]);
     await pool.query(`DELETE FROM pasukan_teknikal WHERE email = $1`, [E.email]);
+    await pool.query(`DELETE FROM movements WHERE submittedby = $1`, [E.email]);
+    await pool.query(`DELETE FROM staff WHERE email = $1`, [E.email]);
+  }
+});
+
+bilikTest('technical team gets one e-Gerak movement each, kept in sync with the booking without duplicates', async () => {
+  const hariKerja = d => { while ([0, 6].includes(new Date(d + 'T00:00:00Z').getUTCDay())) d = shift(d, 1); return d; };
+  const D = hariKerja(shift(today, 22));
+  const Dn = hariKerja(shift(D, 1));
+  const E = { email: 'tp.enam@egerak.test', nama: 'UJIAN TEKNIKAL ENAM', sektor: 'SP' };
+  await pool.query(`INSERT INTO staff (email, nama, jawatan, addedat, sektor) VALUES ($1,$2,'Juruteknik',$3,$4) ON CONFLICT DO NOTHING`,
+    [E.email, E.nama, new Date().toISOString(), E.sektor]);
+  let id;
+  const gerak = async () => (await pool.query(`SELECT * FROM movements WHERE tempahan_id = $1 ORDER BY submittedby`, [id])).rows;
+  try {
+    assert.equal((await call('POST', '/admin/pasukan-teknikal', { body: { email: E.email }, headers: H })).status, 201);
+    // "Berada di Pejabat" automatik bagi ketua pada hari program
+    await pool.query(`INSERT INTO movements (id, nama, tarikh, destinasi, tujuan, nota, masa, submittedby, sektor, created_at)
+                      VALUES ($1, $2, $3, 'PPD Dalat', 'Berada di Pejabat', '', '', 'system', 'PTIS', $4)`,
+      ['auto-UJIAN_TP_C-' + D, C.nama, D, new Date().toISOString()]);
+    const base = { aset_id: bilikB.id, mula: `${D}T09:00`, tamat: `${D}T12:00`, tujuan: 'Bengkel Ujian Gerak', ...ROOM,
+      perlu_teknikal: true, bantuan_teknikal: 'PA', pegawai_teknikal: C.email, ahli_teknikal: [E.email] };
+    const bk = await as(A).book(base);
+    assert.equal(bk.status, 201, JSON.stringify(bk.data));
+    id = bk.data.id;
+    let g = await gerak();
+    assert.deepEqual(g.map(m => m.submittedby).sort(), [E.email, C.email].sort(), 'lead and member, not the applicant');
+    for (const m of g) {
+      assert.equal(m.tarikh, D);
+      assert.equal(m.masa, '08:30 - 12:00', '30 minutes before until the end');
+      assert.equal(m.tujuan, 'Tugas Rasmi Lain');
+      assert.equal(m.destinasi, 'PPD Dalat – UJIAN-TP Bilik B');
+      assert.ok(m.nota.includes('Bengkel Ujian Gerak') && m.nota.includes('e-Tempahan'));
+    }
+    const pejabat = await pool.query(`SELECT 1 FROM movements WHERE submittedby = 'system' AND nama = $1 AND tarikh = $2`, [C.nama, D]);
+    assert.equal(pejabat.rowCount, 0, '"Berada di Pejabat" replaced');
+    const ids0 = g.map(m => m.id).sort();
+
+    // Ubah masa dua kali: rekod sama dikemas kini, tiada pendua
+    const ubah = { ...base, mula: `${D}T10:00`, tamat: `${D}T13:00` };
+    assert.equal((await as(A).patch(id, ubah)).status, 200, 'own task record is not a clash');
+    assert.equal((await as(A).patch(id, ubah)).status, 200);
+    g = await gerak();
+    assert.equal(g.length, 2);
+    assert.deepEqual(g.map(m => m.id).sort(), ids0);
+    assert.ok(g.every(m => m.masa === '09:30 - 13:00'));
+    const dlmSenarai = (await call('GET', `/movements?email=${encodeURIComponent(C.email)}`)).data.filter(r => r.tempahanId === id);
+    assert.equal(dlmSenarai.length, 2);
+
+    // Dikunci: pegawai dan admin tidak boleh edit / padam terus
+    const mC = g.find(m => m.submittedby === C.email);
+    assert.equal((await call('DELETE', `/movements/${mC.id}?email=${encodeURIComponent(C.email)}`)).status, 400);
+    assert.equal((await call('DELETE', `/movements/${mC.id}`, { headers: H })).status, 400);
+    assert.equal((await call('PATCH', `/movements/${mC.id}?email=${encodeURIComponent(C.email)}`, { body: { masa: '08:00 - 09:00' } })).status, 400);
+    assert.equal((await call('POST', `/movements/group-update?email=${encodeURIComponent(C.email)}`,
+      { body: { ids: [mC.id], tarikhMula: D, tarikhAkhir: D, destinasi: 'X', tujuan: 'Lawatan', masa: '' } })).status, 400);
+
+    // Pergerakan sendiri yang bertindih tidak memadam rekod tugas
+    const own = await call('POST', '/movements', { body: { id: 'ujian-gerak-c-' + D, nama: C.nama, tarikh: D, destinasi: 'SK Ujian',
+      tujuan: 'Lawatan', nota: '', masa: '10:30 - 11:30', submittedBy: C.email, sektor: 'PTIS' } });
+    assert.equal(own.status, 201);
+    assert.equal((await gerak()).length, 2);
+    assert.equal((await call('DELETE', `/movements/ujian-gerak-c-${D}?email=${encodeURIComponent(C.email)}`)).status, 200);
+
+    // Ahli dikeluarkan: rekodnya dipadam
+    assert.equal((await call('DELETE', `/admin/tempahan/${id}/ahli/${encodeURIComponent(E.email)}`, { headers: H })).status, 200);
+    g = await gerak();
+    assert.deepEqual(g.map(m => m.submittedby), [C.email]);
+
+    // Tarikh dipindah: rekod yang sama dipindah
+    assert.equal((await as(A).patch(id, { ...ubah, mula: `${Dn}T10:00`, tamat: `${Dn}T13:00`, ahli_teknikal: [] })).status, 200);
+    g = await gerak();
+    assert.equal(g.length, 1);
+    assert.equal(g[0].tarikh, Dn);
+    assert.equal(g[0].id, mC.id);
+
+    // Penyegerakan penuh (jaring keselamatan) tidak mencipta pendua
+    const rahsia = process.env.CRON_SECRET;
+    if (rahsia) await call('POST', '/cron/tick', { body: {}, headers: { 'X-Cron-Secret': rahsia } });
+    assert.equal((await gerak()).length, 1);
+
+    // Dibatalkan: rekod dipadam
+    assert.equal((await as(A).batal(id)).status, 200);
+    assert.equal((await gerak()).length, 0);
+  } finally {
+    await pool.query(`DELETE FROM tempahan_ahli WHERE email = $1`, [E.email]);
+    await pool.query(`DELETE FROM pasukan_teknikal WHERE email = $1`, [E.email]);
+    await pool.query(`DELETE FROM movements WHERE submittedby = $1 OR (submittedby = 'system' AND nama = $2)`, [E.email, E.nama]);
     await pool.query(`DELETE FROM staff WHERE email = $1`, [E.email]);
   }
 });
