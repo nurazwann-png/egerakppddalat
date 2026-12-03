@@ -292,15 +292,43 @@ test('memo copies every sector head of the technical officer (Salinan Kepada)', 
     pemohon: { nama: 'PEMOHON', sektor: 'SPb', email: 'p@x.test' },
     ketua: [{ nama: 'KETUA PTIS', sektor: 'PTIS' }, { nama: 'KETUA DUA', sektor: 'PTIS' }],
   });
-  assert.ok(m.html.includes('Ketua Pasukan Teknikal ICT Sekolah (KETUA PTIS)<br>Ketua Pasukan Teknikal ICT Sekolah (KETUA DUA)'));
-  assert.ok(m.text.includes('Salinan Kepada : Ketua Pasukan Teknikal ICT Sekolah (KETUA PTIS); Ketua Pasukan Teknikal ICT Sekolah (KETUA DUA)\n'));
+  // nama sektor / unit sahaja, sekali walaupun sektor itu ada dua ketua
+  assert.ok(m.text.includes('Salinan Kepada : Pasukan Teknikal ICT Sekolah\n'));
+  assert.ok(!m.html.includes('KETUA PTIS') && !m.html.includes('Ketua Pasukan Teknikal'));
   // tanpa ketua ditetapkan: tetap salinan kepada ketua sektor pegawai yang ditugaskan (bukan pemohon)
   const m2 = buildMemo('lantik', {
     t: { id: 'abc12345', tujuan: 'Mesyuarat X', mula: '2026-12-08T09:00', tamat: '2026-12-08T12:00', peralatan: [] },
     aset: { nama: 'Bilik Mutiara' }, pegawai: { nama: 'PEGAWAI SP', sektor: 'SP' },
     pemohon: { nama: 'PEMOHON', sektor: 'SPb', email: 'p@x.test' }, ketua: [],
   });
-  assert.ok(m2.text.includes('Salinan Kepada : Ketua Sektor Pengurusan\n'));
+  assert.ok(m2.text.includes('Salinan Kepada : Sektor Pengurusan\n'));
+});
+
+test('memo follows the KPM memo guide: sector as sender, signatory lines, distribution list for a team', async () => {
+  const { buildMemo } = require('../server/memo');
+  const base = { t: { id: 'id_ab_cd12ef34', tujuan: 'Mesyuarat X', mula: '2026-12-08T09:00', tamat: '2026-12-08T12:00', peralatan: [], status: 'aktif' },
+    aset: { nama: 'Bilik Mutiara' }, pegawai: { nama: 'Pegawai Satu', jawatan: 'Juruteknik', sektor: 'PTIS' },
+    pemohon: { nama: 'Nama Pemohon', sektor: 'SPr', email: 'p@x.test' }, ketua: [],
+    penandatangan: { nama: 'Timbalan Satu', jawatan: 'Timbalan Pegawai Pendidikan Daerah' } };
+  const one = buildMemo('lantik', { ...base, pasukan: [{ nama: 'Pegawai Satu', ketua: true }] });
+  assert.ok(one.text.startsWith('MEMO\nSEKTOR PERANCANGAN\nPEJABAT PENDIDIKAN DAERAH DALAT\n'), 'sector head uses the sector name');
+  assert.ok(one.text.includes('Daripada       : Sektor Perancangan\n'), 'sender is the sector only');
+  assert.ok(!one.text.includes('Nama Pemohon\n') && one.text.includes('Kepada         : PEGAWAI SATU; Juruteknik\n'));
+  assert.ok(one.html.includes('>Timbalan Pegawai Pendidikan Daerah</p><p style="font-family:Arial,Helvetica,sans-serif;font-size:14pt;line-height:1.5;color:#000;margin:0;">Sektor Perancangan</p>'));
+  assert.ok(/Sektor Perancangan<\/p>\s*<p[^>]*>b\.p\. Pegawai Pendidikan Daerah<\/p>\s*<p[^>]*>Pejabat Pendidikan Daerah Dalat<\/p>/.test(one.html), 'title, sector, b.p., department');
+  assert.ok(one.html.includes('e-Tempahan/CD12EF34'), 'preparer code has no stray underscore');
+  assert.ok(!one.text.includes('SENARAI EDARAN'));
+  const team = buildMemo('lantik', { ...base, penandatangan: { nama: 'Ketua PPD', jawatan: 'Pegawai Pendidikan Daerah' },
+    pasukan: [{ nama: 'Pegawai Satu', ketua: true, jawatan: 'Juruteknik', sektor: 'PTIS' }, { nama: 'Pegawai Dua', ketua: false, jawatan: 'PTM', sektor: 'SP' }] });
+  assert.ok(team.text.includes('Kepada         : SEPERTI SENARAI EDARAN\n'));
+  assert.ok(team.text.includes('SENARAI EDARAN\n1. PEGAWAI SATU (Ketua Pasukan)\n2. PEGAWAI DUA'));
+  assert.ok(team.text.startsWith('MEMO\nPEJABAT PENDIDIKAN DAERAH DALAT\n\n'), 'PPD: office name only');
+  assert.ok(!team.html.includes('b.p. Pegawai Pendidikan Daerah'), 'PPD signs in own name');
+  // pembatalan individu (ahli dikeluarkan) kekal kepada pegawai itu sahaja
+  const indiv = buildMemo('batal', { ...base, pasukan: [{ nama: 'Pegawai Satu', ketua: true }, { nama: 'Pegawai Dua' }] }, { sebabBatal: 'x' });
+  assert.ok(indiv.text.includes('Kepada         : PEGAWAI SATU'));
+  const pdf = await team.pdf();
+  assert.equal(pdf.slice(0, 5).toString(), '%PDF-');
 });
 
 test('memo is produced as an A4 PDF with the KPM layout text', async () => {
@@ -314,7 +342,7 @@ test('memo is produced as an A4 PDF with the KPM layout text', async () => {
   }, { logoPath: path2.join(__dirname, '..', 'images', 'logo-memo.jpg') });
   const pdf = await m.pdf();
   assert.equal(pdf.slice(0, 5).toString(), '%PDF-');
-  assert.ok(pdf.length > 20000, 'PDF includes the logo');
+  assert.ok(!pdf.includes('/Subtype /Image'), 'internal memo has no logo (KPM memo format)');
   assert.match(m.filename, /^Memo_Pasukan_Teknikal_PPD\.DLT\.100-1_2_3_12_?\.pdf$/);
   assert.ok(m.cover.html.includes('PDF') && m.cover.html.includes('PPD.DLT.100-1/2/3 (12)'), 'e-mail body points to the PDF');
 });

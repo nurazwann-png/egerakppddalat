@@ -986,9 +986,12 @@ async function sendTeknikalMemo(kind, tempahanId, opts = {}) {
   const pasukan = [];
   if (t.pegawai_teknikal) {
     const k = await staffRow(t.pegawai_teknikal);
-    pasukan.push({ nama: k ? k.nama : t.pegawai_teknikal, ketua: true });
+    pasukan.push({ nama: k ? k.nama : t.pegawai_teknikal, ketua: true, jawatan: k ? k.jawatan : '', sektor: k ? k.sektor : '' });
   }
-  for (const m of (await ahliTempahan([t.id]))[t.id] || []) pasukan.push({ nama: m.nama || m.email, ketua: false });
+  for (const m of (await ahliTempahan([t.id]))[t.id] || []) {
+    const s = await staffRow(m.email);
+    pasukan.push({ nama: m.nama || m.email, ketua: false, jawatan: s ? s.jawatan : '', sektor: s ? s.sektor : (m.sektor || '') });
+  }
   const memo = buildMemo(kind, { t: { ...t, peralatan: alat }, aset: { nama: t.aset_nama }, pegawai: peg, pemohon: pem, ketua, penandatangan, pasukan },
     { sebabBatal, logoPath: MEMO_LOGO_PATH });
   if (opts.pdfOnly) return { ok: true, filename: memo.filename, pdf: await memo.pdf() };
