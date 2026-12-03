@@ -631,7 +631,9 @@ bilikTest('technical team gets one e-Gerak movement each, kept in sync with the 
     assert.equal(bk.status, 201, JSON.stringify(bk.data));
     id = bk.data.id;
     let g = await gerak();
-    assert.deepEqual(g.map(m => m.submittedby).sort(), [E.email, C.email].sort(), 'lead and member, not the applicant');
+    assert.deepEqual(g.map(m => m.submittedby).sort(), [A.email, E.email, C.email].sort(), 'applicant, lead and member');
+    assert.ok(g.find(m => m.submittedby === A.email).nota.startsWith('Pemohon program:'));
+    assert.ok(g.find(m => m.submittedby === C.email).nota.startsWith('Pasukan Teknikal:'));
     for (const m of g) {
       assert.equal(m.tarikh, D);
       assert.equal(m.masa, '08:30 - 12:00', '30 minutes before until the end');
@@ -648,11 +650,11 @@ bilikTest('technical team gets one e-Gerak movement each, kept in sync with the 
     assert.equal((await as(A).patch(id, ubah)).status, 200, 'own task record is not a clash');
     assert.equal((await as(A).patch(id, ubah)).status, 200);
     g = await gerak();
-    assert.equal(g.length, 2);
+    assert.equal(g.length, 3);
     assert.deepEqual(g.map(m => m.id).sort(), ids0);
     assert.ok(g.every(m => m.masa === '09:30 - 13:00'));
     const dlmSenarai = (await call('GET', `/movements?email=${encodeURIComponent(C.email)}`)).data.filter(r => r.tempahanId === id);
-    assert.equal(dlmSenarai.length, 2);
+    assert.equal(dlmSenarai.length, 3);
 
     // Dikunci: pegawai dan admin tidak boleh edit / padam terus
     const mC = g.find(m => m.submittedby === C.email);
@@ -666,25 +668,25 @@ bilikTest('technical team gets one e-Gerak movement each, kept in sync with the 
     const own = await call('POST', '/movements', { body: { id: 'ujian-gerak-c-' + D, nama: C.nama, tarikh: D, destinasi: 'SK Ujian',
       tujuan: 'Lawatan', nota: '', masa: '10:30 - 11:30', submittedBy: C.email, sektor: 'PTIS' } });
     assert.equal(own.status, 201);
-    assert.equal((await gerak()).length, 2);
+    assert.equal((await gerak()).length, 3);
     assert.equal((await call('DELETE', `/movements/ujian-gerak-c-${D}?email=${encodeURIComponent(C.email)}`)).status, 200);
 
     // Ahli dikeluarkan: rekodnya dipadam
     assert.equal((await call('DELETE', `/admin/tempahan/${id}/ahli/${encodeURIComponent(E.email)}`, { headers: H })).status, 200);
     g = await gerak();
-    assert.deepEqual(g.map(m => m.submittedby), [C.email]);
+    assert.deepEqual(g.map(m => m.submittedby).sort(), [A.email, C.email].sort());
 
     // Tarikh dipindah: rekod yang sama dipindah
     assert.equal((await as(A).patch(id, { ...ubah, mula: `${Dn}T10:00`, tamat: `${Dn}T13:00`, ahli_teknikal: [] })).status, 200);
     g = await gerak();
-    assert.equal(g.length, 1);
-    assert.equal(g[0].tarikh, Dn);
-    assert.equal(g[0].id, mC.id);
+    assert.equal(g.length, 2);
+    assert.ok(g.every(m => m.tarikh === Dn));
+    assert.equal(g.find(m => m.submittedby === C.email).id, mC.id);
 
     // Penyegerakan penuh (jaring keselamatan) tidak mencipta pendua
     const rahsia = process.env.CRON_SECRET;
     if (rahsia) await call('POST', '/cron/tick', { body: {}, headers: { 'X-Cron-Secret': rahsia } });
-    assert.equal((await gerak()).length, 1);
+    assert.equal((await gerak()).length, 2);
 
     // Dibatalkan: rekod dipadam
     assert.equal((await as(A).batal(id)).status, 200);

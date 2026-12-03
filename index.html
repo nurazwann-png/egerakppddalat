@@ -3007,7 +3007,7 @@
                   <th style="width:105px;" data-i18n="admin.records.colMasa">Masa</th>
                   <th style="width:150px;" data-i18n="col.dest">Destinasi</th><th style="width:150px;" data-i18n="col.tujuan">Tujuan</th>
                   <th data-i18n="analisis.col.nota">Nota</th>
-                  <th style="width:96px;text-align:center;position:sticky;right:0;z-index:2;background:var(--bg-table-header,var(--bg-card));" data-i18n="col.tindakan">Tindakan</th>
+                  <th style="width:108px;text-align:center;position:sticky;right:0;z-index:2;background:var(--bg-table-header,var(--bg-card));" data-i18n="col.tindakan">Tindakan</th>
                 </tr></thead>
                 <tbody id="admin-records-table-body"></tbody>
               </table>
@@ -3685,7 +3685,7 @@
                 <th style="width:150px;" data-i18n="analisis.col.dest">Destinasi / Lokasi</th>
                 <th style="width:150px;" data-i18n="analisis.col.tujuan">Tujuan</th>
                 <th data-i18n="analisis.col.nota">Nota</th>
-                <th style="width:80px;text-align:center;position:sticky;right:0;z-index:2;background:var(--bg-table-header,var(--bg-card));" data-i18n="analisis.col.tindakan">Tindakan</th>
+                <th style="width:108px;text-align:center;position:sticky;right:0;z-index:2;background:var(--bg-table-header,var(--bg-card));" data-i18n="analisis.col.tindakan">Tindakan</th>
               </tr>
             </thead>
             <tbody id="table-body">
@@ -6820,7 +6820,7 @@
           ? `${fmtDate(group[0].tarikh)} —<br>${fmtDate(group[group.length - 1].tarikh)}`
           : fmtDate(r.tarikh);
         const ids = JSON.stringify(group.map(x => x.id)).replace(/"/g, "'");
-        const actions = r.tempahanId ? `<span title="Dijana oleh e-Tempahan (Pasukan Teknikal). Ubah melalui e-Tempahan." style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;font-size:0.6rem;line-height:1.1;white-space:nowrap;letter-spacing:-0.01em;font-weight:700;color:#0e7490;background:rgba(14,116,144,0.12);border:1px solid rgba(14,116,144,0.35);border-radius:6px;padding:4px 4px;"><i class="fa-solid fa-calendar-check" style="font-size:0.8rem;"></i>e-Tempahan</span>`
+        const actions = r.tempahanId ? `<span title="Dijana oleh e-Tempahan. Ubah melalui e-Tempahan." style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;font-size:0.6rem;line-height:1.1;white-space:nowrap;letter-spacing:-0.01em;font-weight:700;color:#0e7490;background:rgba(14,116,144,0.12);border:1px solid rgba(14,116,144,0.35);border-radius:6px;padding:4px 4px;"><i class="fa-solid fa-calendar-check" style="font-size:0.8rem;"></i>e-Tempahan</span>`
           : isAuto
           ? `<span style="font-size:0.7rem;font-weight:700;color:var(--text-muted);border:1px dashed var(--border-color);border-radius:4px;padding:2px 6px;">Auto</span>`
           : `<div style="display:flex;gap:4px;justify-content:center;">
@@ -8538,7 +8538,7 @@
 
         const isOwnRecord = record.submittedBy && currentUserSession && record.submittedBy === currentUserSession.email;
         const ids = JSON.stringify(group.map(r => r.id));
-        const deleteCell = record.tempahanId ? `<span title="Dijana oleh e-Tempahan (Pasukan Teknikal). Ubah melalui e-Tempahan." style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;font-size:0.6rem;line-height:1.1;white-space:nowrap;letter-spacing:-0.01em;font-weight:700;color:#0e7490;background:rgba(14,116,144,0.12);border:1px solid rgba(14,116,144,0.35);border-radius:6px;padding:4px 4px;"><i class="fa-solid fa-calendar-check" style="font-size:0.8rem;"></i>e-Tempahan</span>`
+        const deleteCell = record.tempahanId ? `<span title="Dijana oleh e-Tempahan. Ubah melalui e-Tempahan." style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;font-size:0.6rem;line-height:1.1;white-space:nowrap;letter-spacing:-0.01em;font-weight:700;color:#0e7490;background:rgba(14,116,144,0.12);border:1px solid rgba(14,116,144,0.35);border-radius:6px;padding:4px 4px;"><i class="fa-solid fa-calendar-check" style="font-size:0.8rem;"></i>e-Tempahan</span>`
           : isOwnRecord
           ? `<div style="display:flex;gap:4px;justify-content:center;">
               <button class="action-btn" onclick="openEditModal(${ids.replace(/"/g, "'")})" title="Edit Rekod" style="background:rgba(14,116,144,0.25);border-color:rgba(14,116,144,0.4);">

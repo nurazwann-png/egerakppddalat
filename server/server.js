@@ -1426,12 +1426,12 @@ async function refillAutoPejabat(email, tarikh) {
   await insertAutoPejabatIfEmpty(rows[0], tarikh);
 }
 
-// ── Rekod pergerakan automatik Pasukan Teknikal (e-Tempahan → e-Gerak) ──
-// Setiap ketua & ahli pasukan bagi tempahan bilik aktif mendapat satu rekod "Tugas Rasmi Lain"
+// ── Rekod pergerakan automatik e-Tempahan → e-Gerak (pemohon & Pasukan Teknikal) ──
+// Pemohon serta setiap ketua & ahli pasukan bagi tempahan bilik aktif mendapat satu rekod "Tugas Rasmi Lain"
 // (30 minit sebelum program hingga tamat). Idempoten: id rekod ditentukan oleh (tempahan, pegawai),
 // jadi panggilan berulang hanya mengemas kini rekod yang sama. Rekod lampau tidak disentuh.
 const TP_GERAK_TUJUAN = 'Tugas Rasmi Lain';
-const TP_GERAK_KUNCI = 'Rekod ini dijana oleh e-Tempahan (Pasukan Teknikal). Sebarang perubahan perlu dibuat melalui e-Tempahan.';
+const TP_GERAK_KUNCI = 'Rekod ini dijana oleh e-Tempahan. Sebarang perubahan perlu dibuat melalui e-Tempahan.';
 const tpGerakId = (tid, email) => 'tp_' + tid + '_' + crypto.createHash('sha1').update(String(email).toLowerCase()).digest('hex').slice(0, 10);
 let _segerakQ = Promise.resolve();
 // Bersiri: dua penyegerakan tidak berjalan serentak (elak perlumbaan padam/isi semula)
@@ -1443,18 +1443,17 @@ function segerakPergerakanTeknikal(tempahanId) {
 async function _segerakPergerakanTeknikal(tempahanId) {
   const today = getMalaysiaDateStr();
   const { rows } = await pool.query(
-    `SELECT t.id, t.status, t.mula, t.tamat, t.tujuan, t.pegawai_teknikal, a.nama AS aset_nama, a.jenis
+    `SELECT t.id, t.status, t.mula, t.tamat, t.tujuan, t.email, t.pegawai_teknikal, a.nama AS aset_nama, a.jenis
      FROM tempahan t JOIN aset a ON a.id = t.aset_id WHERE t.id = $1`, [tempahanId]);
   const t = rows[0];
-  const mahu = new Map(); // emel (huruf kecil) → staf
+  const mahu = new Map(); // emel (huruf kecil) → staf (+ teknikal: ahli pasukan atau pemohon sahaja)
   if (t && t.status === 'aktif' && t.jenis === 'bilik' && isValidDt(t.mula) && isValidDt(t.tamat) && t.mula.slice(0, 10) >= today) {
-    const emails = [t.pegawai_teknikal, ...(await emelAhli(t.id))]
-      .filter(Boolean).map(e => String(e).trim().toLowerCase());
-    if (emails.length) {
-      const { rows: st } = await pool.query(
-        'SELECT email, nama, sektor FROM staff WHERE LOWER(email) = ANY($1::text[]) AND nyahaktif_at IS NULL', [emails]);
-      for (const x of st) mahu.set(String(x.email).toLowerCase(), x);
-    }
+    const teknikal = new Set([t.pegawai_teknikal, ...(await emelAhli(t.id))]
+      .filter(Boolean).map(e => String(e).trim().toLowerCase()));
+    const emails = [...new Set([String(t.email || '').trim().toLowerCase(), ...teknikal])].filter(Boolean);
+    const { rows: st } = await pool.query(
+      'SELECT email, nama, sektor FROM staff WHERE LOWER(email) = ANY($1::text[]) AND nyahaktif_at IS NULL', [emails]);
+    for (const x of st) mahu.set(String(x.email).toLowerCase(), { ...x, teknikal: teknikal.has(String(x.email).toLowerCase()) });
   }
   const { rows: ada } = await pool.query('SELECT id, submittedby, tarikh FROM movements WHERE tempahan_id = $1', [tempahanId]);
   // Pegawai tidak lagi bertugas / tempahan dibatalkan: padam rekod (hari ini dan akan datang sahaja)
@@ -1468,8 +1467,9 @@ async function _segerakPergerakanTeknikal(tempahanId) {
   const sedia = msToDt(Math.max(dtToMs(t.mula) - BILIK_SEDIA_MINIT * 60000, dtToMs(tarikh + 'T00:00')));
   const masa = `${sedia.slice(11)} - ${t.tamat.slice(0, 10) === tarikh ? t.tamat.slice(11) : '23:59'}`;
   const destinasi = `PPD Dalat – ${t.aset_nama}`.slice(0, 300);
-  const nota = `Pasukan Teknikal: ${t.tujuan} (dijana oleh e-Tempahan)`.slice(0, 1000);
   for (const x of mahu.values()) {
+    // Pemohon yang juga dalam pasukan direkod sebagai Pasukan Teknikal
+    const nota = `${x.teknikal ? 'Pasukan Teknikal' : 'Pemohon program'}: ${t.tujuan} (dijana oleh e-Tempahan)`.slice(0, 1000);
     const lama = ada.find(m => String(m.submittedby).toLowerCase() === String(x.email).toLowerCase());
     await pool.query(
       `INSERT INTO movements (id, nama, tarikh, destinasi, tujuan, nota, masa, submittedby, sektor, created_at, tempahan_id)
@@ -1484,13 +1484,12 @@ async function _segerakPergerakanTeknikal(tempahanId) {
     if (lama && lama.tarikh !== tarikh) await refillAutoPejabat(x.email, lama.tarikh);
   }
 }
-// Jaring keselamatan: selaraskan semua tempahan akan datang yang mempunyai Pasukan Teknikal / rekod janaan
+// Jaring keselamatan: selaraskan semua tempahan bilik aktif akan datang dan semua rekod janaan akan datang
 async function segerakSemuaPergerakanTeknikal() {
   const today = getMalaysiaDateStr();
   const { rows } = await pool.query(
-    `SELECT id FROM tempahan t
-     WHERE t.mula >= $1 AND ((t.pegawai_teknikal IS NOT NULL AND t.pegawai_teknikal <> '')
-                             OR EXISTS (SELECT 1 FROM tempahan_ahli ah WHERE ah.tempahan_id = t.id))
+    `SELECT t.id FROM tempahan t JOIN aset a ON a.id = t.aset_id
+     WHERE t.mula >= $1 AND t.status = 'aktif' AND a.jenis = 'bilik'
      UNION SELECT DISTINCT tempahan_id FROM movements WHERE tempahan_id IS NOT NULL AND tarikh >= $2`,
     [today + 'T00:00', today]);
   for (const r of rows) await segerakPergerakanTeknikal(r.id);
