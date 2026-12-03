@@ -332,7 +332,9 @@ function buildMemo(kind, data, opts = {}) {
   const m = memoModel(kind, data, opts);
   const safeRuj = m.rujukan.replace(/[^A-Za-z0-9.-]+/g, '_').replace(/_+/g, '_');
   return {
-    subject: `MEMO: ${m.perkara}`,
+    // Tajuk e-mel dalam huruf biasa (tajuk huruf besar sepenuhnya lazim ditanda spam); Perkara dalam PDF kekal huruf besar
+    subject: `Memo: ${({ lantik: 'Penugasan sebagai Pasukan Teknikal bagi', pindaan: 'Pindaan butiran penugasan Pasukan Teknikal bagi',
+      batal: 'Pembatalan penugasan Pasukan Teknikal bagi' })[m.kind] || 'Pasukan Teknikal bagi'} ${m.program}`,
     perkara: m.perkara,
     rujukan: m.rujukan,
     filename: `Memo_Pasukan_Teknikal_${safeRuj}.pdf`,
