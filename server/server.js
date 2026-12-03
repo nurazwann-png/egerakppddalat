@@ -1496,6 +1496,43 @@ async function segerakSemuaPergerakanTeknikal() {
   return rows.length;
 }
 
+// ── Pemadaman sekali: semua tempahan e-Tempahan (diminta pentadbir, 3 Disember 2026) ──
+// Memadam tempahan, ahli pasukan, sejarah tempahan dan rekod e-Gerak yang dijana daripadanya, dalam satu transaksi.
+// Bilik/aset, Pasukan Teknikal, penandatangan, ketua sektor dan penutupan bilik TIDAK disentuh.
+// Kunci dituntut secara atomik dahulu supaya hanya satu instance menjalankannya, sekali sahaja.
+const PADAM_TEMPAHAN_KEY = 'once_padam_semua_tempahan_20261203';
+async function padamSemuaTempahanSekali() {
+  if (!process.env.K_SERVICE) return; // production (Cloud Run) sahaja; pangkalan data tempatan tidak disentuh
+  const { rowCount: dituntut } = await pool.query(
+    'INSERT INTO config (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING', [PADAM_TEMPAHAN_KEY, 'berjalan']);
+  if (!dituntut) return;
+  const today = getMalaysiaDateStr();
+  const client = await pool.connect();
+  let gerak = [];
+  const n = {};
+  try {
+    await client.query('BEGIN');
+    gerak = (await client.query('DELETE FROM movements WHERE tempahan_id IS NOT NULL RETURNING submittedby, tarikh')).rows;
+    n.ahli = (await client.query('DELETE FROM tempahan_ahli')).rowCount;
+    n.sejarah = (await client.query('DELETE FROM tempahan_sejarah')).rowCount;
+    n.tempahan = (await client.query('DELETE FROM tempahan')).rowCount;
+    await client.query('UPDATE config SET value = $2 WHERE key = $1', [PADAM_TEMPAHAN_KEY, new Date().toISOString()]);
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    await pool.query('DELETE FROM config WHERE key = $1', [PADAM_TEMPAHAN_KEY]).catch(() => {}); // cuba semula semasa mula
+    throw err;
+  } finally {
+    client.release();
+  }
+  // Hari yang kini kosong: isi semula "Berada di Pejabat" (hari ini dan akan datang)
+  const hari = new Map(gerak.filter(g => g.tarikh >= today).map(g => [`${g.submittedby}|${g.tarikh}`, g]));
+  for (const g of hari.values()) await refillAutoPejabat(g.submittedby, g.tarikh).catch(() => {});
+  const ringkas = `${n.tempahan} tempahan, ${n.ahli} ahli pasukan, ${n.sejarah} sejarah, ${gerak.length} rekod e-Gerak janaan`;
+  await logAudit('padam_tempahan', `Semua data tempahan e-Tempahan dipadam (${ringkas}). Bilik, Pasukan Teknikal dan tetapan dikekalkan.`);
+  console.log(`[padam-tempahan] Selesai: ${ringkas}.`);
+}
+
 // Buang rekod auto yang wujud bersama rekod sebenar, dan rekod auto berganda.
 // Hanya menyentuh rekod submittedby = 'system'.
 async function cleanupAutoPejabat() {
@@ -4020,6 +4057,7 @@ initDb()
         // Sentiasa dilepaskan supaya permintaan rekod tidak tergantung walaupun pembetulan gagal
         _markStartupReady();
         await ensureBilikPpd().catch(e => console.error('[tempahan] Gagal menyediakan bilik:', e.message));
+        await padamSemuaTempahanSekali().catch(e => console.error('[padam-tempahan] Gagal:', e.message));
         await segerakSemuaPergerakanTeknikal()
           .then(n => n && console.log(`[tp-gerak] ${n} tempahan diselaraskan dengan e-Gerak`))
           .catch(e => console.error('[tp-gerak] Gagal menyelaraskan:', e.message));
