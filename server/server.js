@@ -1709,6 +1709,33 @@ function scheduleAutoFillPejabat() {
   console.log(`[auto-pejabat] Isian seterusnya dalam ${Math.round(msUntilNext / 3600000)} jam.`);
 }
 
+// ── Tugas berjadual ──
+// Cloud Run mematikan CPU apabila tiada permintaan, jadi pemasa dalam proses tidak boleh dipercayai.
+// Cloud Scheduler mengetuk POST /api/cron/tick setiap minit; setiap ketukan menjalankan semua tugas di bawah.
+// Semua tugas idempotent (bendera *_at dalam pangkalan data) dan larian bertindih dilangkau.
+let _tugasBerjalan = false;
+async function jalankanTugasBerjadual() {
+  if (_tugasBerjalan) return { langkau: true };
+  _tugasBerjalan = true;
+  const mula = Date.now();
+  const minit = Math.floor(mula / 60000);
+  const jalan = async (nama, fn) => { try { await fn(); } catch (e) { console.error(`[cron] ${nama}:`, e.message); } };
+  try {
+    await jalan('isian-pejabat', ensureAutoFillCurrent);
+    await jalan('pergerakan', checkScheduledPush);
+    await jalan('bilik', notifikasiPenggunaanBilik);
+    await jalan('pagi-teknikal', sendTeknikalPagiReminders);
+    if (minit % 5 === 0) {
+      await jalan('sahkan-tugasan', peringatanSahkanTugasan);
+      await jalan('peringatan-tempahan', sendTempahanReminders);
+      await jalan('eskalasi', eskalasiKonflikTeknikal);
+    }
+    return { ok: true, ms: Date.now() - mula };
+  } finally {
+    _tugasBerjalan = false;
+  }
+}
+
 // Hantar notifikasi kepada semua: 1–3 item dihantar satu demi satu; lebih daripada 3 digabung menjadi satu ringkasan
 const HAD_RINGKASAN = 3;
 async function hantarDenganRingkasan(items, { tajukSatu, tajukBanyak, tag, urlRingkasan }) {
@@ -1744,8 +1771,13 @@ async function notifikasiPenggunaanBilik() {
          AND t.mula >= $1 AND t.mula < $2 AND t.tamat > $3 ORDER BY t.mula`,
       [today + 'T00:00', addDaysStr(today, 1) + 'T00:00', now]);
     if (!rows.length) return;
-    await pool.query('UPDATE tempahan SET umum_push_at = $1 WHERE id = ANY($2::text[])', [new Date().toISOString(), rows.map(t => t.id)]);
-    await hantarDenganRingkasan(rows.map(t => ({
+    const { rows: dituntut } = await pool.query(
+      'UPDATE tempahan SET umum_push_at = $1 WHERE id = ANY($2::text[]) AND umum_push_at IS NULL RETURNING id',
+      [new Date().toISOString(), rows.map(t => t.id)]);
+    const idSah = new Set(dituntut.map(r => r.id));
+    const sah = rows.filter(t => idSah.has(t.id));
+    if (!sah.length) return;
+    await hantarDenganRingkasan(sah.map(t => ({
       id: t.id,
       tajuk: `Hari ini: ${t.aset_nama} digunakan`,
       teks: `${t.mula.slice(11)}–${t.tamat.slice(11)} · ${t.tujuan}${t.sektor ? ` (${t.sektor})` : ''}`,
@@ -1800,16 +1832,19 @@ async function checkScheduledPush() {
 
     if (!toNotify.length) return;
 
-    const ids = toNotify.map(r => r.id);
-    await pool.query(
-      `UPDATE movements SET push_sent_at = $1 WHERE id = ANY($2::text[])`,
-      [new Date().toISOString(), ids]
+    // Tuntutan atomik: jika dua larian serentak, hanya satu yang menghantar setiap pergerakan
+    const { rows: dituntut } = await pool.query(
+      `UPDATE movements SET push_sent_at = $1 WHERE id = ANY($2::text[]) AND push_sent_at IS NULL RETURNING id`,
+      [new Date().toISOString(), toNotify.map(r => r.id)]
     );
-    console.log(`[push-scheduler] Menghantar ${ids.length} notifikasi`);
+    const idSah = new Set(dituntut.map(r => r.id));
+    const dihantar = toNotify.filter(r => idSah.has(r.id));
+    if (!dihantar.length) return;
+    console.log(`[push-scheduler] Menghantar ${dihantar.length} notifikasi`);
 
     // Pergerakan berbilang hari oleh pegawai yang sama (tujuan & destinasi sama) digabung menjadi satu baris
     const kumpulan = new Map();
-    for (const row of toNotify.sort((x, y) => String(x.tarikh).localeCompare(String(y.tarikh)))) {
+    for (const row of dihantar.sort((x, y) => String(x.tarikh).localeCompare(String(y.tarikh)))) {
       const key = `${normNama(row.nama)}|${row.destinasi}|${row.tujuan}|${row.masa || ''}`;
       if (!kumpulan.has(key)) kumpulan.set(key, { ...row, tarikhAkhir: row.tarikh });
       else kumpulan.get(key).tarikhAkhir = row.tarikh;
@@ -3515,6 +3550,17 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // POST /api/cron/tick — dipanggil oleh Cloud Scheduler setiap minit (dilindungi kunci rahsia CRON_SECRET)
+    if (url.pathname === '/api/cron/tick' && req.method === 'POST') {
+      const rahsia = process.env.CRON_SECRET || '';
+      const diberi = String(req.headers['x-cron-secret'] || '');
+      const sah = rahsia.length >= 16 && diberi.length === rahsia.length
+        && crypto.timingSafeEqual(Buffer.from(diberi), Buffer.from(rahsia));
+      if (!sah) { sendJSON(res, 403, { error: 'Tidak dibenarkan.' }); return; }
+      sendJSON(res, 200, await jalankanTugasBerjadual());
+      return;
+    }
+
     // GET /api/push/vapid-key
     if (url.pathname === '/api/push/vapid-key' && req.method === 'GET') {
       sendJSON(res, 200, { publicKey: vapidPublicKey });
@@ -3842,21 +3888,15 @@ initDb()
       }
       await ensureAutoFillCurrent().catch(e => console.error('[auto-pejabat]', e.message));
     })();
-    scheduleAutoFillPejabat();
-    // Scheduled push: semak setiap minit (notifikasi 5 minit sebelum pergerakan)
-    checkScheduledPush();
-    setInterval(checkScheduledPush, 60 * 1000);
-    // e-Tempahan: notifikasi penggunaan bilik kepada semua pengguna pada hari program
-    notifikasiPenggunaanBilik();
-    setInterval(notifikasiPenggunaanBilik, 5 * 60 * 1000);
-    sendTempahanReminders();
-    eskalasiKonflikTeknikal();
-    setInterval(eskalasiKonflikTeknikal, 30 * 60 * 1000);
-    setInterval(sendTempahanReminders, 30 * 60 * 1000);
-    sendTeknikalPagiReminders();
-    setInterval(sendTeknikalPagiReminders, 15 * 60 * 1000);
-    peringatanSahkanTugasan();
-    setInterval(peringatanSahkanTugasan, 30 * 60 * 1000);
+    if (process.env.CRON_SECRET) {
+      // Production: tugas berjadual dicetuskan oleh Cloud Scheduler (POST /api/cron/tick setiap minit)
+      console.log('[cron] Tugas berjadual dijalankan melalui Cloud Scheduler.');
+    } else {
+      // Tempatan: pemasa dalam proses
+      scheduleAutoFillPejabat();
+      jalankanTugasBerjadual();
+      setInterval(jalankanTugasBerjadual, 60 * 1000);
+    }
     server.listen(PORT, () => {
       console.log(`e-Gerak PPD backend (PostgreSQL) listening on port ${PORT}`);
     });
