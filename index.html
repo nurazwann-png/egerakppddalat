@@ -9316,10 +9316,11 @@
     async function hantarNotifikasiUjian() {
       if (!_pushSubscription) return;
       try {
-        const res = await fetch('/api/push/ujian', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: _pushSubscription.endpoint }) });
+        // Ditunda kira-kira 1 minit supaya pengguna sempat menutup aplikasi dan mengunci skrin
+        const res = await fetch('/api/push/ujian', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: _pushSubscription.endpoint, tunda: true }) });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) { showToast(data.error || 'Notifikasi ujian gagal dihantar.', 'error'); return; }
-        showToast('Notifikasi ujian dihantar. Jika tidak muncul, semak tetapan notifikasi pelayar atau Windows/telefon.', 'info');
+        showToast('Notifikasi ujian akan dihantar dalam kira-kira 1 minit. Tutup aplikasi dan kunci skrin sekarang.', 'success');
       } catch (e) { showToast('Notifikasi ujian gagal dihantar.', 'error'); }
     }
 

@@ -703,3 +703,21 @@ test('test e-mail to the technical team is admin-only', async () => {
   const r = await call('POST', '/admin/pasukan-teknikal/emel-ujian', { body: {} });
   assert.ok([401, 403].includes(r.status));
 });
+
+test('test notification can be delayed about a minute (sent by the scheduled task)', async () => {
+  const endpoint = 'https://push.example.test/ujian-tunda-' + Date.now();
+  await pool.query(`INSERT INTO push_subscriptions (endpoint, subscription, created_at) VALUES ($1, $2, $3)`,
+    [endpoint, JSON.stringify({ endpoint, keys: { p256dh: 'x', auth: 'y' } }), new Date().toISOString()]);
+  try {
+    const t0 = Date.now();
+    const r = await call('POST', '/push/ujian', { body: { endpoint, tunda: true } });
+    assert.equal(r.status, 202);
+    assert.equal(r.data.dijadualkan, true);
+    const { rows } = await pool.query('SELECT ujian_at FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
+    const lewat = Date.parse(rows[0].ujian_at) - t0;
+    assert.ok(lewat >= 55000 && lewat <= 65000, `scheduled about 60 s ahead (${lewat} ms)`);
+    assert.equal((await call('POST', '/push/ujian', { body: { endpoint: endpoint + 'x', tunda: true } })).status, 404);
+  } finally {
+    await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
+  }
+});

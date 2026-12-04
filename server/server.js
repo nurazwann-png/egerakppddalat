@@ -346,6 +346,8 @@ async function initDb() {
     )
   `);
 
+  // Notifikasi ujian bertunda: masa hantar (dihantar oleh tugas berjadual, kemudian dikosongkan)
+  await pool.query(`ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS ujian_at TEXT`);
   // Kolum untuk scheduled notifications
   await pool.query(`ALTER TABLE movements ADD COLUMN IF NOT EXISTS push_sent_at TEXT`);
   // Rekod pergerakan yang dijana oleh e-Tempahan (Pasukan Teknikal): satu rekod bagi setiap pegawai bagi setiap tempahan
@@ -459,6 +461,28 @@ async function initVapid() {
 const PUSH_TTL = 60 * 60;            // notifikasi bermasa (pergerakan, bilik, tugasan): 1 jam
 const PUSH_TTL_PANJANG = 24 * 60 * 60; // pemakluman: 24 jam
 const pilihanPush = (ttl = PUSH_TTL) => ({ urgency: 'high', TTL: ttl });
+
+// Notifikasi ujian ditunda 1 minit supaya pengguna sempat menutup aplikasi dan mengunci skrin.
+// Dihantar oleh tugas berjadual (Cloud Run tidak menjalankan pemasa selepas respons dihantar).
+const UJIAN_TUNDA_SAAT = 60;
+async function hantarNotifikasiUjianTertunda() {
+  const { rows } = await pool.query(
+    `UPDATE push_subscriptions SET ujian_at = NULL WHERE ujian_at IS NOT NULL AND ujian_at <= $1 RETURNING endpoint, subscription`,
+    [new Date().toISOString()]);
+  for (const row of rows) {
+    try {
+      await webpush.sendNotification(JSON.parse(row.subscription), JSON.stringify({
+        title: 'Notifikasi e-Gerak berfungsi ✓',
+        body: 'Notifikasi ujian ini dihantar semasa aplikasi ditutup. Peranti ini akan menerima notifikasi pergerakan, pemakluman, tugasan dan penggunaan bilik.',
+        icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', tag: `ujian-${Date.now()}`, data: { url: '/' },
+      }), pilihanPush(5 * 60));
+      console.log(`[push] Ujian bertunda dihantar: ${row.endpoint.slice(0, 60)}...`);
+    } catch (err) {
+      console.error(`[push] Ujian bertunda gagal: ${err.statusCode} ${err.message}`);
+      if (err.statusCode === 404 || err.statusCode === 410) await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [row.endpoint]).catch(() => {});
+    }
+  }
+}
 
 async function sendPushToAll(payload, { ttl = PUSH_TTL } = {}) {
   const { rows } = await pool.query('SELECT endpoint, subscription FROM push_subscriptions');
@@ -1843,6 +1867,7 @@ async function jalankanTugasBerjadual() {
   const jalan = async (nama, fn) => { try { await fn(); } catch (e) { console.error(`[cron] ${nama}:`, e.message); } };
   try {
     await jalan('isian-pejabat', ensureAutoFillCurrent);
+    await jalan('ujian', hantarNotifikasiUjianTertunda);
     await jalan('pergerakan', checkScheduledPush);
     await jalan('bilik', notifikasiPenggunaanBilik);
     await jalan('pagi-teknikal', sendTeknikalPagiReminders);
@@ -3769,6 +3794,13 @@ ${memo.cover.text}`,
       const body = await readJsonBody(req);
       const { rows } = await pool.query('SELECT subscription FROM push_subscriptions WHERE endpoint = $1', [String(body.endpoint || '')]);
       if (!rows[0]) { sendJSON(res, 404, { error: 'Langganan notifikasi peranti ini tidak dijumpai. Sila aktifkan semula.' }); return; }
+      // Ujian bertunda: dijadualkan, dihantar oleh tugas berjadual dalam kira-kira 1 minit
+      if (body.tunda) {
+        const hantarAt = new Date(Date.now() + UJIAN_TUNDA_SAAT * 1000).toISOString();
+        await pool.query('UPDATE push_subscriptions SET ujian_at = $1 WHERE endpoint = $2', [hantarAt, String(body.endpoint)]);
+        sendJSON(res, 202, { ok: true, dijadualkan: true, hantar_at: hantarAt });
+        return;
+      }
       try {
         await webpush.sendNotification(JSON.parse(rows[0].subscription), JSON.stringify({
           title: 'Notifikasi e-Gerak berfungsi ✓',
