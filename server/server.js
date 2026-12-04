@@ -453,14 +453,21 @@ async function initVapid() {
   vapidPublicKey = pub;
 }
 
-async function sendPushToAll(payload) {
+// Pilihan penghantaran push: urgency "high" supaya telefon Android (mod Doze / jimat bateri) dikejutkan
+// dan notifikasi dipaparkan pada masanya walaupun aplikasi tidak dibuka. TTL pendek supaya notifikasi
+// yang sudah lapuk tidak muncul lewat apabila telefon kembali aktif.
+const PUSH_TTL = 60 * 60;            // notifikasi bermasa (pergerakan, bilik, tugasan): 1 jam
+const PUSH_TTL_PANJANG = 24 * 60 * 60; // pemakluman: 24 jam
+const pilihanPush = (ttl = PUSH_TTL) => ({ urgency: 'high', TTL: ttl });
+
+async function sendPushToAll(payload, { ttl = PUSH_TTL } = {}) {
   const { rows } = await pool.query('SELECT endpoint, subscription FROM push_subscriptions');
   console.log(`[push] Menghantar notifikasi kepada ${rows.length} pelanggan`);
   if (!rows.length) return;
   const dead = [];
   await Promise.allSettled(rows.map(async row => {
     try {
-      await webpush.sendNotification(JSON.parse(row.subscription), JSON.stringify(payload));
+      await webpush.sendNotification(JSON.parse(row.subscription), JSON.stringify(payload), pilihanPush(ttl));
       console.log(`[push] OK: ${row.endpoint.slice(0, 60)}...`);
     } catch (err) {
       console.error(`[push] Gagal: ${row.endpoint.slice(0, 60)}... — ${err.statusCode} ${err.message}`);
@@ -743,7 +750,7 @@ async function sendPushToEmail(email, payload) {
   const { rows } = await pool.query('SELECT endpoint, subscription FROM push_subscriptions WHERE email = $1', [email]);
   for (const row of rows) {
     try {
-      await webpush.sendNotification(JSON.parse(row.subscription), JSON.stringify(payload));
+      await webpush.sendNotification(JSON.parse(row.subscription), JSON.stringify(payload), pilihanPush());
     } catch (err) {
       if (err.statusCode === 404 || err.statusCode === 410) {
         await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [row.endpoint]).catch(() => {});
@@ -3702,7 +3709,7 @@ ${memo.cover.text}`,
         body: `${ringkas.length > 140 ? ringkas.slice(0, 137) + '…' : ringkas} — ${resolvedNama}${resolvedSektor ? ` (${resolvedSektor})` : ''}`,
         icon: '/icons/icon-192.png', badge: '/icons/badge-96.png',
         tag: `notis-${id}`, data: { url: `/?buka=pemakluman&id=${encodeURIComponent(id)}` },
-      }).catch(e => console.error('[push-notis]', e.message));
+      }, { ttl: PUSH_TTL_PANJANG }).catch(e => console.error('[push-notis]', e.message));
       return;
     }
 
@@ -3767,7 +3774,7 @@ ${memo.cover.text}`,
           title: 'Notifikasi e-Gerak berfungsi ✓',
           body: 'Peranti ini akan menerima notifikasi pergerakan, pemakluman, tugasan dan penggunaan bilik.',
           icon: '/icons/icon-192.png', badge: '/icons/badge-96.png', tag: `ujian-${Date.now()}`, data: { url: '/' },
-        }));
+        }), pilihanPush(5 * 60));
         sendJSON(res, 200, { ok: true });
       } catch (err) {
         console.error(`[push] Ujian gagal: ${err.statusCode} ${err.message}`);
