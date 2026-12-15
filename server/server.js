@@ -1940,6 +1940,7 @@ async function notifikasiPenggunaanBilik() {
   }
 }
 
+const NOTIF_TANPA_MASA_MINIT = 7 * 60 + 55; // 7:55 pagi waktu Malaysia
 async function checkScheduledPush() {
   try {
     const now = Date.now();
@@ -1950,15 +1951,14 @@ async function checkScheduledPush() {
     // "Berada di Pejabat" (automatik atau manual) bukan pergerakan: tidak dinotifikasi
     await pool.query(`UPDATE movements SET push_sent_at = $1 WHERE push_sent_at IS NULL AND tujuan = $2`, [new Date().toISOString(), PEJABAT]);
 
-    // Ambil semua pergerakan yang belum dinotifikasi:
-    // - Ada masa: hanya hari ini
-    // - Tiada masa: mana-mana tarikh (5 min selepas created_at)
+    // Notifikasi hanya pada tarikh pergerakan yang direkodkan:
+    // - Ada masa: 5 minit sebelum masa mula
+    // - Tiada masa: 7:55 pagi (5 minit sebelum 8:00); rekod yang didaftar pada hari itu selepas 7:55
+    //   dinotifikasi 5 minit selepas didaftar (ruang untuk membetulkan rekod)
     const { rows } = await pool.query(
       `SELECT id, nama, tarikh, destinasi, tujuan, masa, sektor, created_at
        FROM movements
-       WHERE push_sent_at IS NULL
-         AND (masa IS NOT NULL AND masa != '' AND tarikh = $1
-              OR masa IS NULL OR masa = '')`,
+       WHERE push_sent_at IS NULL AND tarikh = $1`,
       [today]
     );
     if (!rows.length) return;
@@ -1966,15 +1966,15 @@ async function checkScheduledPush() {
     const toNotify = rows.filter(row => {
       const masaMin = parseMasaToMinutes(row.masa);
 
+      if (row.tarikh !== today) return false;
       if (masaMin !== null) {
-        // Ada masa: hantar 5 minit sebelum, pada hari pergerakan sahaja
-        if (row.tarikh !== today) return false;
+        // Ada masa: hantar 5 minit sebelum masa mula
         return nowMinutes >= masaMin - 5;
-      } else {
-        // Tiada masa: hantar 5 minit selepas rekod dicipta
-        if (!row.created_at) return true; // rekod lama tanpa created_at — hantar segera
-        return now >= new Date(row.created_at).getTime() + 5 * 60 * 1000;
       }
+      // Tiada masa: hantar jam 7:55 pagi pada tarikh pergerakan
+      if (nowMinutes < NOTIF_TANPA_MASA_MINIT) return false;
+      const dicipta = row.created_at ? new Date(row.created_at).getTime() : NaN;
+      return isNaN(dicipta) || now >= dicipta + 5 * 60 * 1000;
     });
 
     if (!toNotify.length) return;
