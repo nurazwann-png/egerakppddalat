@@ -1729,6 +1729,74 @@
     .tp-check-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:4px 12px; }
     .tp-check-grid label { display:flex; align-items:center; gap:8px; font-size:0.83rem; cursor:pointer; min-height:30px; }
     .tp-pt-form { display:flex; gap:8px; margin-bottom:0.75rem; flex-wrap:wrap; }
+    .tp-an-filter { display:flex; flex-direction:column; gap:10px; margin:0.25rem 0 0.75rem; padding:12px; border:1px solid var(--border-color); border-radius:12px; background:var(--bg-card); }
+    .tp-an-row { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:center; }
+    .tp-an-period { display:flex; flex-wrap:wrap; gap:6px; }
+    .tp-an-nav { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    .tp-an-navbtn { padding:6px 10px !important; }
+    .tp-an-label { font-weight:700; font-size:0.88rem; min-width:150px; text-align:center; }
+    .tp-an-bilik { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+    .tp-an-chip { display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border-radius:50px; border:1px solid var(--border-color); font-size:0.8rem; font-weight:600; cursor:pointer; color:var(--text-muted); user-select:none; }
+    .tp-an-chip input { accent-color:#1d4ed8; margin:0; }
+    .tp-an-chip.on { border-color:#1d4ed8; color:#1d4ed8; background:rgba(29,78,216,0.08); }
+    .tp-alat-wrap { display:flex; flex-direction:column; gap:10px; }
+    .tp-alat-tajuk { font-size:0.76rem; font-weight:700; color:var(--text-muted); margin-bottom:6px; }
+    .tp-alat-tajuk.khas { color:#b45309; }
+    .tp-alat-cips { display:flex; flex-wrap:wrap; gap:6px; }
+    .tp-alat-cip { position:relative; display:inline-flex; cursor:pointer; }
+    .tp-alat-cip input { position:absolute; opacity:0; width:1px; height:1px; pointer-events:none; }
+    .tp-alat-cip span { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:50px; border:1px solid var(--border-color);
+      background:var(--bg-card); font-size:0.8rem; line-height:1.25; color:var(--text-main); transition:background .15s, border-color .15s, color .15s; }
+    .tp-alat-cip span i { display:none; font-size:0.7rem; }
+    .tp-alat-cip:hover span { border-color:#93c5fd; }
+    .tp-alat-cip input:checked + span { background:#1d4ed8; border-color:#1d4ed8; color:#fff; font-weight:600; }
+    .tp-alat-cip input:checked + span i { display:inline; }
+    .tp-alat-cip input:focus-visible + span { outline:2px solid #1d4ed8; outline-offset:2px; }
+    .tp-alat-lebih { display:none; }
+    .tp-alat-grp.semua .tp-alat-lebih { display:inline-flex; }
+    .tp-alat-lagi { padding:6px 12px; border-radius:50px; border:1px dashed var(--border-color); background:transparent; font-size:0.8rem; font-weight:600; color:#1d4ed8; cursor:pointer; }
+    @media (max-width: 600px) {
+      .tp-alat-cips { gap:5px; }
+      .tp-alat-cip span { padding:5px 10px; font-size:0.76rem; }
+    }
+    .tp-alat-khas-tajuk { grid-column:1/-1; margin-top:6px; padding-top:6px; border-top:1px dashed var(--border-color); font-size:0.78rem; font-weight:700; color:#b45309; }
+    .tpa-alat { border:1px solid var(--border-color); border-radius:12px; padding:4px 12px; background:var(--bg-card); }
+    .tpa-alat-unit { flex:0 0 110px; width:110px; }
+    .tp-alat-baki { font-style:normal; font-size:0.68rem; font-weight:700; padding:1px 6px; border-radius:50px; background:#e0e7ff; color:#3730a3; }
+    .tp-alat-cip input:checked + span .tp-alat-baki { background:rgba(255,255,255,0.25); color:#fff; }
+    .tp-alat-cip.habis { cursor:not-allowed; }
+    .tp-alat-cip.habis span { opacity:0.55; text-decoration:line-through; }
+    .tp-alat-cip.habis .tp-alat-baki { background:#fee2e2; color:#b91c1c; text-decoration:none; }
+    .tp-tag-siap { background:#dcfce7 !important; border-color:#86efac !important; color:#166534 !important; }
+    .tp-sedia-kemajuan { display:inline-flex; align-items:center; gap:5px; margin-top:4px; font-size:0.75rem; font-weight:700; color:#b45309; }
+    .tp-sedia-kemajuan.lengkap { color:#15803d; }
+    .tp-sedia { border:1px solid var(--border-color); border-radius:12px; padding:10px 12px; margin:6px 0; background:var(--bg-card); }
+    .tp-sedia-head { display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:0.8rem; font-weight:700; }
+    .tp-sedia-head .tp-sedia-kemajuan { margin-top:0; }
+    .tp-sedia-bar { height:6px; border-radius:6px; background:#e2e8f0; margin:6px 0 4px; overflow:hidden; }
+    .tp-sedia-bar span { display:block; height:100%; background:#16a34a; transition:width .2s; }
+    .tp-sedia-item { display:flex; align-items:flex-start; gap:8px; padding:5px 0; font-size:0.82rem; cursor:pointer; }
+    .tp-sedia-item input { margin-top:3px; accent-color:#16a34a; width:16px; height:16px; }
+    .tp-sedia-item small { display:block; font-size:0.7rem; color:var(--text-muted); }
+    .tp-sedia-item.siap span { color:#166534; }
+    .tpa-ic-green { background:#dcfce7; color:#15803d; }
+    .tpa-alat-tabs { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+    .tpa-alat-tab { display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:50px; border:1px solid var(--border-color); background:var(--bg-card); font-size:0.8rem; font-weight:600; color:var(--text-muted); cursor:pointer; }
+    .tpa-alat-tab .fa-star { color:#d97706; }
+    .tpa-alat-tab.on { border-color:#1d4ed8; background:#1d4ed8; color:#fff; }
+    .tpa-alat-tab.on .fa-star { color:#fde68a; }
+    .tpa-alat-n { min-width:20px; padding:0 6px; border-radius:50px; background:rgba(100,116,139,0.15); font-size:0.72rem; text-align:center; }
+    .tpa-alat-tab.on .tpa-alat-n { background:rgba(255,255,255,0.25); }
+    .tpa-alat-grp { border:1px solid var(--border-color); border-radius:12px; padding:10px 12px; background:var(--bg-card); }
+    .tpa-alat-grp-tajuk { font-weight:700; font-size:0.85rem; margin-bottom:6px; }
+    .tpa-alat-grp-tajuk span { color:var(--text-muted); font-weight:600; }
+    .tpa-alat-grp-tajuk .fa-star { color:#d97706; }
+    .tpa-alat-ul { list-style:none; margin:0; padding:0; }
+    .tpa-alat-item { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 0; border-top:1px solid var(--border-color); font-size:0.83rem; }
+    .tpa-alat-item:first-child { border-top:none; }
+    .tpa-alat-act { display:flex; gap:4px; flex-shrink:0; }
+    .tpa-alat-edit { display:flex; gap:6px; align-items:center; width:100%; flex-wrap:wrap; }
+    .tpa-alat-edit input { flex:1 1 160px; }
     /* Pemakluman tugasan Pasukan Teknikal (hanya pegawai berkenaan) */
     .tp-tugasan { margin:0 0 1.25rem; border:1.5px solid #f59e0b; border-left:5px solid #d97706; border-radius:12px; background:#fffbeb; padding:14px 16px; }
     .tp-tugasan-head { display:flex; align-items:center; gap:10px; font-weight:700; color:#92400e; font-size:0.95rem; margin-bottom:4px; }
@@ -3304,12 +3372,36 @@
             <div class="tp-head-row">
               <div class="insights-title" style="margin:0;"><i class="fa-solid fa-chart-column"></i> Analisis Tempahan</div>
               <div class="tp-head-actions">
-                <label for="tp-an-month" class="tp-label-inline">Bulan</label>
-                <input type="month" id="tp-an-month" class="form-input tp-input-sm" onchange="tpAdminRenderAnalysis()">
                 <button type="button" class="tp-btn tp-btn-outline" onclick="tpAdminExport()"><i class="fa-solid fa-file-excel"></i> Excel</button>
               </div>
             </div>
-            <p class="tp-hint">Kadar penggunaan dikira daripada waktu tempahan Isnin–Jumaat, 7:30 pagi–5:00 petang. Tempahan yang dibatalkan tidak dikira.</p>
+            <div class="tp-an-filter">
+              <div class="tp-an-row">
+                <div id="tp-an-period" class="tp-an-period" role="group" aria-label="Tempoh analisis">
+                  <button type="button" class="period-btn" data-p="hari" onclick="tpAnSetPeriod('hari')">Hari</button>
+                  <button type="button" class="period-btn" data-p="minggu" onclick="tpAnSetPeriod('minggu')">Minggu</button>
+                  <button type="button" class="period-btn" data-p="bulan" onclick="tpAnSetPeriod('bulan')">Bulan</button>
+                  <button type="button" class="period-btn" data-p="tahun" onclick="tpAnSetPeriod('tahun')">Tahun</button>
+                  <button type="button" class="period-btn" data-p="julat" onclick="tpAnSetPeriod('julat')">Dari – Hingga</button>
+                </div>
+                <div id="tp-an-nav" class="tp-an-nav">
+                  <button type="button" class="tp-btn tp-btn-outline tp-an-navbtn" onclick="tpAnShift(-1)" aria-label="Tempoh sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>
+                  <span id="tp-an-label" class="tp-an-label"></span>
+                  <button type="button" class="tp-btn tp-btn-outline tp-an-navbtn" onclick="tpAnShift(1)" aria-label="Tempoh seterusnya"><i class="fa-solid fa-chevron-right"></i></button>
+                  <label for="tp-an-anchor" class="tp-sr">Pilih tarikh</label>
+                  <input type="date" id="tp-an-anchor" class="form-input tp-input-sm" onchange="tpAnSetAnchor(this.value)" title="Pilih tarikh dalam tempoh">
+                </div>
+                <div id="tp-an-julat" class="tp-an-nav" style="display:none;">
+                  <label for="tp-an-dari" class="tp-label-inline">Dari</label>
+                  <input type="date" id="tp-an-dari" class="form-input tp-input-sm" onchange="tpAnSyncUi();tpAdminRenderAnalysis()">
+                  <label for="tp-an-hingga" class="tp-label-inline">Hingga</label>
+                  <input type="date" id="tp-an-hingga" class="form-input tp-input-sm" onchange="tpAnSyncUi();tpAdminRenderAnalysis()">
+                </div>
+              </div>
+              <div id="tp-an-bilik" class="tp-an-bilik" role="group" aria-label="Penapis bilik"></div>
+              <p id="tp-an-hint-bilik" class="tp-hint" style="display:none;color:#b45309;">Pilih sekurang-kurangnya satu bilik.</p>
+            </div>
+            <p class="tp-hint">Kadar penggunaan dikira daripada waktu tempahan Isnin–Jumaat, 7:30 pagi–5:00 petang, dalam tempoh yang dipilih. Tempahan yang dibatalkan tidak dikira.</p>
             <div id="tp-an-cards" class="tp-cards"></div>
             <div class="tp-an-grid">
               <div><div class="tp-an-title">Penggunaan setiap aset</div><div id="tp-an-aset"></div></div>
@@ -3318,6 +3410,7 @@
               <div><div class="tp-an-title">Waktu mula paling kerap</div><div id="tp-an-jam" class="tujuan-breakdown"></div></div>
               <div><div class="tp-an-title">Tujuan utama</div><div id="tp-an-tujuan" class="tujuan-breakdown"></div></div>
               <div id="tp-an-destinasi-wrap"><div class="tp-an-title">Destinasi kenderaan &amp; bot</div><div id="tp-an-destinasi" class="tujuan-breakdown"></div></div>
+              <div id="tp-an-trend-wrap" style="display:none;"><div class="tp-an-title">Tempahan mengikut bulan</div><div id="tp-an-trend" class="tujuan-breakdown"></div></div>
             </div>
           </div>
 
@@ -3327,6 +3420,21 @@
             <div class="insights-title"><i class="fa-solid fa-list-check"></i> Senarai Semak Tetapan</div>
             <p class="tp-hint">Pastikan tetapan ini lengkap supaya memo dan tugasan Pasukan Teknikal berjalan dengan betul.</p>
             <div id="tpa-semak" class="tpa-semak"></div>
+          </div>
+          <div class="insights-panel">
+            <div class="insights-title"><i class="fa-solid fa-toolbox"></i> Peralatan Bilik</div>
+            <p class="tp-hint">Peralatan <strong>umum</strong> dipaparkan dalam borang untuk semua bilik. Peralatan <strong>khas</strong> hanya dipaparkan untuk bilik berkenaan (cth. Bilik Studio), bersama peralatan umum. Menukar nama atau membuang peralatan tidak mengubah tempahan sedia ada.</p>
+            <div id="tpa-alat-tabs" class="tpa-alat-tabs" role="tablist" aria-label="Senarai peralatan"></div>
+            <p id="tpa-alat-skop-hint" class="tp-hint" style="margin:0 0 8px;"></p>
+            <p class="tp-hint" style="margin:0 0 8px;"><i class="fa-solid fa-circle-info"></i> Isi <strong>Unit</strong> bagi peralatan yang terhad (cth. 1 kamera dikongsi). Borang akan menunjukkan baki unit dan menyekat tempahan apabila semua unit sudah ditempah pada masa yang sama. Biarkan kosong jika tidak dihadkan.</p>
+            <form class="tp-pt-form" onsubmit="tpAdminAddAlat(event)">
+              <label for="tpa-alat-nama" class="tp-sr">Nama peralatan</label>
+              <input id="tpa-alat-nama" class="form-input" style="flex:1 1 220px;" maxlength="80" required placeholder="Nama peralatan, cth. Kamera Video 4K">
+              <label for="tpa-alat-unit" class="tp-sr">Bilangan unit (pilihan)</label>
+              <input id="tpa-alat-unit" type="number" min="1" max="999" class="form-input tpa-alat-unit" placeholder="Unit" title="Bilangan unit (kosong = tidak dihadkan)">
+              <button type="submit" class="submit-btn" style="margin-top:0;width:auto;padding:10px 18px;"><i class="fa-solid fa-plus"></i> Tambah</button>
+            </form>
+            <div id="tpa-alat-list" class="tpa-alat"></div>
           </div>
           <div class="insights-panel">
             <div class="tp-head-row" style="margin-bottom:0.5rem;">
@@ -3913,7 +4021,7 @@
           </div>
           <div data-step="1">
             <label for="tp-f-aset" class="tp-label">Aset</label>
-            <select id="tp-f-aset" class="form-select" required onchange="tpSyncKapasiti();tpRefreshPegawai()"></select>
+            <select id="tp-f-aset" class="form-select" required onchange="tpSyncKapasiti();tpRefreshPegawai();tpRenderPeralatan()"></select>
           </div>
           <div data-step="1">
             <label for="tp-f-tarikh-mula" class="tp-label">Tarikh mula</label>
@@ -3972,7 +4080,7 @@
 
           <fieldset class="tp-span-2 tp-bilik-only tp-fieldset" data-step="2">
             <legend class="tp-label">Senarai peralatan diperlukan</legend>
-            <div class="tp-check-grid" id="tp-f-peralatan"></div>
+            <div class="tp-alat-wrap" id="tp-f-peralatan"></div>
             <label for="tp-f-peralatan-lain" class="tp-sr">Peralatan lain-lain</label>
             <input id="tp-f-peralatan-lain" class="form-input" maxlength="200" placeholder="Lain-lain (cth: Extension wayar, pointer)" style="margin-top:8px;">
           </fieldset>

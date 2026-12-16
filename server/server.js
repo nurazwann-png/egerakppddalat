@@ -435,6 +435,23 @@ async function initDb() {
   await pool.query(`CREATE TABLE IF NOT EXISTS ketua_sektor (
     sektor TEXT NOT NULL, email TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (sektor, email))`);
   await pool.query(`ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS email TEXT`);
+  // Peralatan bilik diurus admin: aset_id NULL = umum (semua bilik); aset_id = peralatan khas bilik itu
+  await pool.query(`CREATE TABLE IF NOT EXISTS peralatan (
+    id TEXT PRIMARY KEY, nama TEXT NOT NULL, aset_id TEXT, susunan INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`);
+  await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_peralatan_nama ON peralatan (COALESCE(aset_id, ''), LOWER(nama))`);
+  // Bilangan unit (NULL = tidak dihadkan / tidak dijejak)
+  await pool.query(`ALTER TABLE peralatan ADD COLUMN IF NOT EXISTS kuantiti INTEGER`);
+  // Senarai semak persediaan Pasukan Teknikal: { "<peralatan>": { at, oleh } }
+  await pool.query(`ALTER TABLE tempahan ADD COLUMN IF NOT EXISTS persediaan TEXT DEFAULT '{}'`);
+  // Senarai umum awal daripada senarai lama (sekali sahaja; admin boleh ubah selepas itu)
+  await runOnce('once_seed_peralatan_v1', async () => {
+    const { rows } = await pool.query('SELECT count(*)::int n FROM peralatan');
+    if (rows[0].n) return;
+    for (let i = 0; i < PERALATAN_BILIK.length; i++) {
+      await pool.query('INSERT INTO peralatan (id, nama, aset_id, susunan, created_at) VALUES ($1, $2, NULL, $3, $4) ON CONFLICT DO NOTHING',
+        [generateId(), PERALATAN_BILIK[i], i, new Date().toISOString()]);
+    }
+  });
 }
 
 let vapidPublicKey = '';
@@ -547,6 +564,47 @@ const PERALATAN_BILIK = [
   'Sambungan Kuasa (Extension / Plug)',
 ];
 const MOD_PROGRAM = ['bersemuka', 'hybrid'];
+// Senarai peralatan: { umum: [nama], khas: { aset_id: [nama] } }
+async function senaraiPeralatan() {
+  const { rows } = await pool.query('SELECT nama, aset_id FROM peralatan ORDER BY susunan, created_at, nama');
+  const umum = [], khas = {};
+  for (const r of rows) {
+    if (r.aset_id) (khas[r.aset_id] = khas[r.aset_id] || []).push(r.nama);
+    else umum.push(r.nama);
+  }
+  return { umum, khas };
+}
+// Bilangan unit daripada borang admin: kosong = null (tidak dihadkan); undefined = tidak sah
+function bacaKuantiti(v) {
+  if (v == null || String(v).trim() === '') return null;
+  const n = Number(v);
+  return Number.isInteger(n) && n >= 1 && n <= 999 ? n : undefined;
+}
+// Peralatan yang boleh dipilih bagi sesuatu bilik: umum + khas bilik itu
+async function peralatanBilik(asetId) {
+  const { umum, khas } = await senaraiPeralatan();
+  return [...umum, ...(khas[asetId] || [])];
+}
+// Baki unit peralatan berhad bagi satu slot: { nama: { kuantiti, digunakan } }.
+// Dikira daripada semua tempahan aktif yang bertindih masa (mana-mana bilik), selain tempahan yang dikecualikan.
+async function bakiPeralatan(asetId, mula, tamat, kecuali = []) {
+  if (!isValidDt(mula) || !isValidDt(tamat) || tamat <= mula) return {};
+  const { rows: had } = await pool.query(
+    `SELECT nama, kuantiti FROM peralatan WHERE kuantiti IS NOT NULL AND (aset_id IS NULL OR aset_id = $1)`, [asetId || '']);
+  if (!had.length) return {};
+  const { rows } = await pool.query(
+    `SELECT peralatan FROM tempahan WHERE status = 'aktif' AND mula < $2 AND tamat > $1 AND NOT (id = ANY($3::text[]))`,
+    [mula, tamat, kecuali.filter(Boolean)]);
+  const guna = {};
+  for (const r of rows) {
+    let alat = [];
+    try { alat = JSON.parse(r.peralatan || '[]'); } catch (e) {}
+    for (const x of new Set(alat)) guna[x] = (guna[x] || 0) + 1;
+  }
+  const out = {};
+  for (const h of had) out[h.nama] = { kuantiti: h.kuantiti, digunakan: guna[h.nama] || 0 };
+  return out;
+}
 // Pasukan Teknikal terhad kepada staf Sektor Pengurusan (SP) dan PTIS
 const TEKNIKAL_SEKTOR = ['SP', 'PTIS'];
 const TEKNIKAL_SEKTOR_MSG = 'Pasukan Teknikal terhad kepada staf Sektor Pengurusan (SP) dan PTIS sahaja.';
@@ -888,7 +946,20 @@ async function validateTempahan(body, { email, excludeId } = {}) {
     if (!MOD_PROGRAM.includes(mod)) return { error: 'Sila pilih mod program (Bersemuka atau Hybrid).' };
     if (data.penumpang == null) return { error: 'Sila nyatakan anggaran jumlah peserta.' };
     const alat = Array.isArray(body.peralatan) ? body.peralatan.map(String) : [];
-    if (alat.some(x => !PERALATAN_BILIK.includes(x))) return { error: 'Pilihan peralatan tidak sah.' };
+    // Peralatan mesti daripada senarai bilik ini (umum + khas). Item yang sudah ada dalam tempahan
+    // yang sedang diubah dibenarkan walaupun kemudian dibuang daripada senarai.
+    const sah = new Set(await peralatanBilik(aset.id));
+    if (excludeId) {
+      const { rows: lama } = await pool.query('SELECT peralatan FROM tempahan WHERE id = $1', [excludeId]);
+      try { for (const x of JSON.parse((lama[0] && lama[0].peralatan) || '[]')) sah.add(x); } catch (e) {}
+    }
+    if (alat.some(x => !sah.has(x))) return { error: 'Pilihan peralatan tidak sah untuk bilik ini.' };
+    // Peralatan berhad: semua unit sudah ditempah pada masa yang bertindih
+    const baki = await bakiPeralatan(aset.id, data.mula, data.tamat, [excludeId]);
+    const habis = alat.filter(x => baki[x] && baki[x].digunakan >= baki[x].kuantiti);
+    if (habis.length) {
+      return { error: `${habis.map(x => `${x} (${baki[x].kuantiti} unit)`).join(', ')} sudah ditempah habis pada masa itu. Sila nyahpilih atau tukar masa.` };
+    }
     const lain = String(body.peralatan_lain || '').trim();
     if (lain.length > 200) return { error: 'Peralatan lain melebihi had panjang.' };
     const perlu = body.perlu_teknikal === true || body.perlu_teknikal === 'ya';
@@ -965,15 +1036,23 @@ async function listKetuaJabatan() {
   return rows;
 }
 // Medan tambahan tempahan (bilik) untuk dipaparkan; nama pegawai teknikal diambil dari jadual staf
-const TP_DETAIL_COLS = `t.mod_program, t.peralatan, t.peralatan_lain, t.perlu_teknikal, t.bantuan_teknikal, t.pegawai_teknikal, t.ruj_memo,
+const TP_DETAIL_COLS = `t.mod_program, t.peralatan, t.peralatan_lain, t.persediaan, t.perlu_teknikal, t.bantuan_teknikal, t.pegawai_teknikal, t.ruj_memo,
   t.sebab_batal, t.dibatalkan_oleh,
   (SELECT s2.nama FROM staff s2 WHERE LOWER(s2.email) = LOWER(t.pegawai_teknikal)) AS pegawai_teknikal_nama,
   t.penandatangan, (SELECT s3.nama FROM staff s3 WHERE LOWER(s3.email) = LOWER(t.penandatangan)) AS penandatangan_nama,
   t.teknikal_disahkan_at, t.siri_id`;
 function tpDetail(r) {
-  let alat = [];
+  let alat = [], sedia = {};
   try { alat = JSON.parse(r.peralatan || '[]'); } catch (e) {}
-  return { ...r, peralatan: Array.isArray(alat) ? alat : [] };
+  try { sedia = JSON.parse(r.persediaan || '{}'); } catch (e) {}
+  return { ...r, peralatan: Array.isArray(alat) ? alat : [], persediaan: sedia && typeof sedia === 'object' ? sedia : {} };
+}
+// Senarai item persediaan bagi tempahan: peralatan dipilih + "Lain-lain: ..." jika diisi
+function itemPersediaan(t) {
+  let alat = [];
+  try { alat = Array.isArray(t.peralatan) ? t.peralatan : JSON.parse(t.peralatan || '[]'); } catch (e) {}
+  const lain = String(t.peralatan_lain || '').trim();
+  return [...alat, ...(lain ? [`Lain-lain: ${lain}`] : [])];
 }
 async function notifyTeknikal(pegawai, t, asetNama, title) {
   if (!pegawai) return;
@@ -2319,7 +2398,10 @@ const server = http.createServer(async (req, res) => {
 
       if (url.pathname === '/api/tempahan/status' && req.method === 'GET') {
         sendJSON(res, 200, { dibuka: TEMPAHAN_DIBUKA, jenis_dibuka: TEMPAHAN_JENIS_DIBUKA,
-          mesej: TEMPAHAN_DIBUKA ? '' : TEMPAHAN_DITUTUP_MSG, peralatan: PERALATAN_BILIK,
+          mesej: TEMPAHAN_DIBUKA ? '' : TEMPAHAN_DITUTUP_MSG, ...(await (async () => {
+            const p = await senaraiPeralatan();
+            return { peralatan: p.umum, peralatan_khas: p.khas };
+          })()),
           waktu_bilik: { mula: BILIK_WAKTU_MULA, tamat: BILIK_WAKTU_TAMAT, sedia_minit: BILIK_SEDIA_MINIT, kemas_minit: BILIK_KEMAS_MINIT } });
         return;
       }
@@ -2419,6 +2501,50 @@ const server = http.createServer(async (req, res) => {
           r.ahli = ahliAwam(r.ahli);
         }
         sendJSON(res, 200, list.map(({ pegawai_teknikal, ...r }) => tpDetail(r)));
+        return;
+      }
+
+      // GET /api/tempahan/peralatan-baki?aset_id=&mula=&tamat=&kecuali= — baki unit peralatan berhad bagi slot
+      if (url.pathname === '/api/tempahan/peralatan-baki' && req.method === 'GET') {
+        const p = k => String(url.searchParams.get(k) || '');
+        sendJSON(res, 200, await bakiPeralatan(p('aset_id'), p('mula'), p('tamat'), [p('kecuali')]));
+        return;
+      }
+
+      // POST /api/tempahan/:id/persediaan { item, siap } — Pasukan Teknikal (atau admin) menanda peralatan disediakan
+      const sediaM = url.pathname.match(/^\/api\/tempahan\/([^/]+)\/persediaan$/);
+      if (sediaM && req.method === 'POST') {
+        const id = decodeURIComponent(sediaM[1]);
+        const { rows } = await pool.query('SELECT t.*, a.nama AS aset_nama FROM tempahan t JOIN aset a ON a.id = t.aset_id WHERE t.id = $1', [id]);
+        const cur = rows[0];
+        const ahliSkrg = cur ? await emelAhli(id) : [];
+        const dalamPasukan = cur && (String(cur.pegawai_teknikal || '').toLowerCase() === email || ahliSkrg.includes(email));
+        if (!cur || cur.status !== 'aktif' || (!dalamPasukan && !isAdminReq)) { sendJSON(res, 404, { error: 'Tugasan tidak dijumpai.' }); return; }
+        if (cur.tamat <= mytNowDt()) { sendJSON(res, 400, { error: 'Program sudah tamat.' }); return; }
+        const item = String(body.item || '');
+        const senarai = itemPersediaan(cur);
+        if (!senarai.includes(item)) { sendJSON(res, 400, { error: 'Item persediaan tidak sah.' }); return; }
+        let sebelum = {};
+        try { sebelum = JSON.parse(cur.persediaan || '{}'); } catch (e) {}
+        const lengkapSebelum = senarai.every(x => sebelum[x]);
+        let oleh = 'Admin';
+        if (dalamPasukan) {
+          const { rows: st } = await pool.query('SELECT nama FROM staff WHERE LOWER(email) = $1', [email]);
+          oleh = st[0] ? st[0].nama : email;
+        }
+        // Kemas kini atomik (dua ahli boleh menanda serentak tanpa saling menimpa)
+        const { rows: upd } = body.siap === false
+          ? await pool.query(`UPDATE tempahan SET persediaan = (COALESCE(NULLIF(persediaan, ''), '{}')::jsonb - $2::text)::text WHERE id = $1 RETURNING persediaan`, [id, item])
+          : await pool.query(`UPDATE tempahan SET persediaan = (COALESCE(NULLIF(persediaan, ''), '{}')::jsonb || jsonb_build_object($2::text, jsonb_build_object('at', $3::text, 'oleh', $4::text)))::text WHERE id = $1 RETURNING persediaan`,
+              [id, item, new Date().toISOString(), oleh]);
+        let selepas = {};
+        try { selepas = JSON.parse(upd[0].persediaan || '{}'); } catch (e) {}
+        const siap = senarai.filter(x => selepas[x]).length;
+        if (!lengkapSebelum && siap === senarai.length) {
+          sejarah(id, 'Persediaan peralatan lengkap', oleh);
+          sendPushToEmail(cur.email, { title: 'Persediaan peralatan lengkap', body: `${cur.tujuan} (${cur.aset_nama}): semua peralatan telah disediakan oleh Pasukan Teknikal.`, tag: `tempahan-${id}` }).catch(() => {});
+        }
+        sendJSON(res, 200, { ok: true, persediaan: selepas, siap, jumlah: senarai.length });
         return;
       }
 
@@ -3377,6 +3503,66 @@ const server = http.createServer(async (req, res) => {
         const { rowCount } = await pool.query('DELETE FROM ketua_jabatan WHERE LOWER(email) = $1', [em]);
         if (!rowCount) { sendJSON(res, 404, { error: 'Tiada dalam senarai.' }); return; }
         await logAudit('ketua_jabatan', `Admin membuang ${em} daripada senarai penandatangan memo e-Tempahan`);
+        sendJSON(res, 200, { ok: true });
+        return;
+      }
+
+      // ── Peralatan bilik (admin): umum (semua bilik) dan khas (satu bilik) ──
+      if (url.pathname === '/api/admin/peralatan' && req.method === 'GET') {
+        const { rows } = await pool.query(
+          `SELECT p.id, p.nama, p.aset_id, p.kuantiti, a.nama AS aset_nama,
+                  (SELECT count(*)::int FROM tempahan t WHERE t.status = 'aktif' AND t.tamat > $1 AND COALESCE(NULLIF(t.peralatan, ''), '[]')::jsonb ? p.nama) AS digunakan
+           FROM peralatan p LEFT JOIN aset a ON a.id = p.aset_id ORDER BY p.susunan, p.created_at, p.nama`, [mytNowDt()]);
+        sendJSON(res, 200, rows);
+        return;
+      }
+      if (url.pathname === '/api/admin/peralatan' && req.method === 'POST') {
+        const nama = String(bodyForWrite.nama || '').trim().replace(/\s+/g, ' ');
+        const asetId = String(bodyForWrite.aset_id || '').trim() || null;
+        if (!nama || nama.length > 80) { sendJSON(res, 400, { error: 'Nama peralatan diperlukan (maksimum 80 aksara).' }); return; }
+        const kq = bacaKuantiti(bodyForWrite.kuantiti);
+        if (kq === undefined) { sendJSON(res, 400, { error: 'Bilangan unit mesti nombor 1 hingga 999, atau kosong jika tidak dihadkan.' }); return; }
+        let asetNama = '';
+        if (asetId) {
+          const { rows: a } = await pool.query(`SELECT nama, jenis FROM aset WHERE id = $1`, [asetId]);
+          if (!a[0] || a[0].jenis !== 'bilik') { sendJSON(res, 400, { error: 'Bilik tidak dijumpai.' }); return; }
+          asetNama = a[0].nama;
+        }
+        // Nama yang sama tidak boleh berulang dalam senarai umum + khas bagi bilik yang sama
+        const { rows: ada } = await pool.query(
+          `SELECT 1 FROM peralatan WHERE LOWER(nama) = LOWER($1) AND (aset_id IS NULL OR $2::text IS NULL OR aset_id = $2)`, [nama, asetId]);
+        if (ada.length) { sendJSON(res, 409, { error: 'Peralatan dengan nama yang sama sudah ada.' }); return; }
+        const { rows: mx } = await pool.query(`SELECT COALESCE(MAX(susunan), -1) + 1 AS n FROM peralatan`);
+        const id = generateId();
+        await pool.query('INSERT INTO peralatan (id, nama, aset_id, susunan, created_at, kuantiti) VALUES ($1, $2, $3, $4, $5, $6)',
+          [id, nama, asetId, mx[0].n, new Date().toISOString(), kq]);
+        await logAudit('peralatan', `Admin menambah peralatan "${nama}" (${asetNama ? 'khas ' + asetNama : 'umum'})`);
+        sendJSON(res, 201, { ok: true, id });
+        return;
+      }
+      const alatM = url.pathname.match(/^\/api\/admin\/peralatan\/([^/]+)$/);
+      if (alatM && (req.method === 'PATCH' || req.method === 'DELETE')) {
+        const id = decodeURIComponent(alatM[1]);
+        const { rows: cur } = await pool.query('SELECT * FROM peralatan WHERE id = $1', [id]);
+        if (!cur[0]) { sendJSON(res, 404, { error: 'Peralatan tidak dijumpai.' }); return; }
+        if (req.method === 'DELETE') {
+          await pool.query('DELETE FROM peralatan WHERE id = $1', [id]);
+          await logAudit('peralatan', `Admin membuang peralatan "${cur[0].nama}"`);
+          sendJSON(res, 200, { ok: true });
+          return;
+        }
+        const nama = String(bodyForWrite.nama || '').trim().replace(/\s+/g, ' ');
+        if (!nama || nama.length > 80) { sendJSON(res, 400, { error: 'Nama peralatan diperlukan (maksimum 80 aksara).' }); return; }
+        const kq = 'kuantiti' in bodyForWrite ? bacaKuantiti(bodyForWrite.kuantiti) : cur[0].kuantiti;
+        if (kq === undefined) { sendJSON(res, 400, { error: 'Bilangan unit mesti nombor 1 hingga 999, atau kosong jika tidak dihadkan.' }); return; }
+        const { rows: ada } = await pool.query(
+          `SELECT 1 FROM peralatan WHERE id <> $3 AND LOWER(nama) = LOWER($1) AND (aset_id IS NULL OR $2::text IS NULL OR aset_id = $2)`,
+          [nama, cur[0].aset_id, id]);
+        if (ada.length) { sendJSON(res, 409, { error: 'Peralatan dengan nama yang sama sudah ada.' }); return; }
+        await pool.query('UPDATE peralatan SET nama = $1, kuantiti = $3 WHERE id = $2', [nama, id, kq]);
+        await logAudit('peralatan', cur[0].nama !== nama
+          ? `Admin menukar nama peralatan "${cur[0].nama}" kepada "${nama}"${kq ? ` (${kq} unit)` : ''}`
+          : `Admin menetapkan bilangan unit "${nama}": ${kq ? kq + ' unit' : 'tidak dihadkan'}`);
         sendJSON(res, 200, { ok: true });
         return;
       }

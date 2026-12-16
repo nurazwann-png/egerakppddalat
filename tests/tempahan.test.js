@@ -721,3 +721,91 @@ test('test notification can be delayed about a minute (sent by the scheduled tas
     await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
   }
 });
+
+bilikTest('room equipment: general list for every room, special list only for its own room (admin managed)', async () => {
+  const D = shift(today, 26);
+  const nama = 'Kamera Ujian Studio ' + Date.now();
+  const add = await call('POST', '/admin/peralatan', { body: { nama, aset_id: bilikA.id }, headers: H });
+  assert.equal(add.status, 201, JSON.stringify(add.data));
+  const id = add.data.id;
+  try {
+    assert.ok([401, 403].includes((await call('POST', '/admin/peralatan', { body: { nama: 'X' } })).status), 'admin only');
+    assert.equal((await call('POST', '/admin/peralatan', { body: { nama, aset_id: bilikA.id }, headers: H })).status, 409, 'no duplicate');
+    const st = (await call('GET', `/tempahan/status?email=${encodeURIComponent(A.email)}`)).data;
+    assert.ok(Array.isArray(st.peralatan) && st.peralatan.length, 'general list still served');
+    assert.ok(!st.peralatan.includes(nama), 'special item not in the general list');
+    assert.deepEqual(st.peralatan_khas[bilikA.id], [nama]);
+    const umum = st.peralatan[0];
+    const base = { mula: `${D}T09:00`, tamat: `${D}T10:00`, tujuan: 'Ujian Peralatan', ...ROOM };
+    // bilik lain tidak boleh memilih peralatan khas bilik A
+    const salah = await as(A).book({ ...base, aset_id: bilikB.id, peralatan: [nama] });
+    assert.equal(salah.status, 400);
+    // bilik A: peralatan umum + khas dibenarkan
+    const betul = await as(A).book({ ...base, aset_id: bilikA.id, peralatan: [umum, nama] });
+    assert.equal(betul.status, 201, JSON.stringify(betul.data));
+    // nama ditukar: tempahan sedia ada masih boleh diubah dengan nama lama
+    assert.equal((await call('PATCH', `/admin/peralatan/${id}`, { body: { nama: nama + ' v2' }, headers: H })).status, 200);
+    assert.equal((await as(A).patch(betul.data.id, { ...base, aset_id: bilikA.id, tujuan: 'Ujian Peralatan 2', peralatan: [umum, nama] })).status, 200);
+    const list = (await call('GET', '/admin/peralatan', { headers: H })).data;
+    assert.ok(list.some(p => p.id === id && p.nama === nama + ' v2' && p.aset_id === bilikA.id));
+  } finally {
+    await call('DELETE', `/admin/peralatan/${id}`, { headers: H });
+  }
+  assert.ok(!(await call('GET', '/admin/peralatan', { headers: H })).data.some(p => p.id === id), 'deleted');
+});
+
+bilikTest('limited equipment: shared units cannot be booked beyond the quantity at overlapping times', async () => {
+  const D = shift(today, 28);
+  const nama = 'Kamera Kongsi Ujian ' + Date.now();
+  assert.equal((await call('POST', '/admin/peralatan', { body: { nama, kuantiti: 'abc' }, headers: H })).status, 400, 'invalid quantity');
+  const add = await call('POST', '/admin/peralatan', { body: { nama, kuantiti: 1 }, headers: H });
+  assert.equal(add.status, 201);
+  try {
+    const base = { tujuan: 'Ujian Kuantiti', ...ROOM, peralatan: [nama] };
+    const satu = await as(A).book({ ...base, aset_id: bilikA.id, mula: `${D}T09:00`, tamat: `${D}T11:00` });
+    assert.equal(satu.status, 201, JSON.stringify(satu.data));
+    const baki = (await call('GET', `/tempahan/peralatan-baki?aset_id=${bilikB.id}&mula=${D}T10:00&tamat=${D}T12:00&email=${encodeURIComponent(B.email)}`)).data;
+    assert.deepEqual(baki[nama], { kuantiti: 1, digunakan: 1 });
+    // bilik lain, masa bertindih: unit habis
+    const dua = await as(B).book({ ...base, aset_id: bilikB.id, mula: `${D}T10:00`, tamat: `${D}T12:00` });
+    assert.equal(dua.status, 400);
+    assert.match(dua.data.error, /ditempah habis/);
+    // masa tidak bertindih: dibenarkan
+    assert.equal((await as(B).book({ ...base, aset_id: bilikB.id, mula: `${D}T13:00`, tamat: `${D}T14:00` })).status, 201);
+    // mengubah tempahan sendiri tidak dikira sebagai pertembungan dengan dirinya
+    assert.equal((await as(A).patch(satu.data.id, { ...base, aset_id: bilikA.id, mula: `${D}T09:00`, tamat: `${D}T11:30` })).status, 200);
+    // unit ditambah kepada 2: kini boleh
+    assert.equal((await call('PATCH', `/admin/peralatan/${add.data.id}`, { body: { nama, kuantiti: 2 }, headers: H })).status, 200);
+    assert.equal((await as(B).book({ ...base, aset_id: bilikB.id, mula: `${D}T10:00`, tamat: `${D}T12:00` })).status, 201);
+  } finally {
+    await call('DELETE', `/admin/peralatan/${add.data.id}`, { headers: H });
+  }
+});
+
+bilikTest('technical team ticks the equipment preparation checklist; applicant sees progress', async () => {
+  const D = shift(today, 29);
+  const umum = (await call('GET', `/tempahan/status?email=${encodeURIComponent(A.email)}`)).data.peralatan[0];
+  const bk = await as(A).book({ aset_id: bilikA.id, mula: `${D}T09:00`, tamat: `${D}T10:00`, tujuan: 'Ujian Persediaan', ...ROOM,
+    peralatan: [umum], peralatan_lain: 'Kabel panjang', perlu_teknikal: true, bantuan_teknikal: 'PA', pegawai_teknikal: C.email });
+  assert.equal(bk.status, 201, JSON.stringify(bk.data));
+  const id = bk.data.id;
+  const tanda = (who, item, siap = true) => call('POST', `/tempahan/${id}/persediaan?email=${encodeURIComponent(who.email)}`, { body: { item, siap } });
+  assert.equal((await tanda(B, umum)).status, 404, 'only the technical team');
+  assert.equal((await tanda(C, 'Bukan dalam senarai')).status, 400);
+  let r = await tanda(C, umum);
+  assert.equal(r.status, 200);
+  assert.equal(r.data.siap, 1); assert.equal(r.data.jumlah, 2);
+  assert.equal(r.data.persediaan[umum].oleh, C.nama);
+  r = await tanda(C, 'Lain-lain: Kabel panjang');
+  assert.equal(r.data.siap, 2);
+  const sj = (await call('GET', `/admin/tempahan/${id}/sejarah`, { headers: H })).data;
+  assert.ok(sj.events.some(e => e.peristiwa === 'Persediaan peralatan lengkap'));
+  r = await tanda(C, umum, false);
+  assert.equal(r.data.siap, 1);
+  const tugas = (await call('GET', `/tempahan/tugasan-saya?email=${encodeURIComponent(C.email)}`)).data.find(t => t.id === id);
+  assert.ok(tugas.persediaan['Lain-lain: Kabel panjang'] && !tugas.persediaan[umum]);
+  const mine = (await as(A).mine()).data.find(t => t.id === id);
+  assert.ok(mine.persediaan['Lain-lain: Kabel panjang'], 'applicant sees progress');
+  // admin juga boleh menanda
+  assert.equal((await call('POST', `/tempahan/${id}/persediaan`, { body: { item: umum, siap: true }, headers: H })).status, 200);
+});
