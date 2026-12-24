@@ -61,7 +61,18 @@ class AiError extends Error {
  * opts: { system, message, json (true = jawapan JSON), temperature, maxTokens, timeoutMs, parts (bahagian tambahan cth. PDF) }
  * Pulangkan teks jawapan (atau objek jika json: true).
  */
-async function jana({ system, message, json = false, temperature = 0.2, maxTokens = 8192, timeoutMs = 30000, parts = [], thinkingLevel = 'LOW' }) {
+async function jana(opts) {
+  try {
+    return await janaSekali(opts);
+  } catch (e) {
+    // Gemini kadang-kadang berfikir panjang lalu pulangkan jawapan kosong/terputus: cuba sekali lagi tanpa pemikiran panjang
+    if (!e.bolehUlang || (opts.thinkingLevel || 'LOW') === 'MINIMAL') throw e;
+    console.error('[vertex] cuba semula dengan thinkingLevel=MINIMAL');
+    return janaSekali({ ...opts, thinkingLevel: 'MINIMAL' });
+  }
+}
+
+async function janaSekali({ system, message, json = false, temperature = 0.2, maxTokens = 8192, timeoutMs = 30000, parts = [], thinkingLevel = 'LOW' }) {
   const [token, project] = await Promise.all([accessToken(), projectId()]);
   if (!project) throw new AiError('Projek GCP untuk Vertex AI tidak ditetapkan.', 503);
   const host = LOCATION === 'global' ? 'aiplatform.googleapis.com' : `${LOCATION}-aiplatform.googleapis.com`;
@@ -98,13 +109,13 @@ async function jana({ system, message, json = false, temperature = 0.2, maxToken
     const u = j.usageMetadata || {};
     const ps = (cand && cand.content && cand.content.parts) || [];
     console.error(`[vertex] tiada teks: finishReason=${cand && cand.finishReason} block=${j.promptFeedback && j.promptFeedback.blockReason} parts=${ps.length} fikirParts=${ps.filter(p => p.thought).length} prompt=${u.promptTokenCount} fikir=${u.thoughtsTokenCount} jawapan=${u.candidatesTokenCount}`);
-    throw new AiError('Model AI tidak memberikan jawapan.', 502);
+    throw Object.assign(new AiError('Model AI tidak memberikan jawapan.', 502), { bolehUlang: true });
   }
   // Jawapan yang tidak selesai (cth. MAX_TOKENS) boleh mengandungi separuh fikiran model: jangan dipaparkan
   if (cand.finishReason && cand.finishReason !== 'STOP') {
     const u = j.usageMetadata || {};
     console.error(`[vertex] jawapan tidak lengkap: finishReason=${cand.finishReason} prompt=${u.promptTokenCount} fikir=${u.thoughtsTokenCount} jawapan=${u.candidatesTokenCount}`);
-    throw new AiError('Model AI tidak dapat melengkapkan jawapan.', 502);
+    throw Object.assign(new AiError('Model AI tidak dapat melengkapkan jawapan.', 502), { bolehUlang: true });
   }
   if (!json) return text;
   // Ambil objek JSON walaupun model membalutnya dengan ``` atau ayat pengenalan
