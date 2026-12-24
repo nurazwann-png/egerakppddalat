@@ -2574,6 +2574,15 @@
     .cu-subtitle { font-weight:700; font-size:0.85rem; margin:12px 0 6px; }
     .cu-jenis { font-size:0.72rem; font-weight:600; padding:2px 8px; border-radius:50px; background:#e0e7ff; color:#3730a3; }
     .cu-manual { margin-top:12px; font-size:0.85rem; }
+    .amaran-masa { margin-top:8px; padding:10px 12px; border:1px solid #fcd34d; background:#fffbeb; color:#92400e; border-radius:10px; font-size:0.82rem; line-height:1.45; }
+    .amaran-masa .fa-triangle-exclamation { color:#d97706; margin-right:4px; }
+    .amaran-masa-btn { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+    .amaran-masa-btn button { border-radius:8px; padding:6px 12px; font-size:0.8rem; font-weight:600; cursor:pointer; font-family:inherit; }
+    .amaran-masa .am-tukar { background:#d97706; color:#fff; border:1px solid #d97706; }
+    .amaran-masa .am-kekal { background:#fff; color:#92400e; border:1px solid #fcd34d; }
+    .amaran-masa.sah { border-color:#bbf7d0; background:#f0fdf4; color:#166534; }
+    .amaran-masa.goncang { animation: amGoncang .4s; box-shadow:0 0 0 3px rgba(217,119,6,.25); }
+    @keyframes amGoncang { 0%,100% { transform:translateX(0); } 25% { transform:translateX(-5px); } 75% { transform:translateX(5px); } }
     .cu-abaikan { margin-top:10px; font-size:0.8rem; }
     .cu-abaikan summary { cursor:pointer; font-weight:600; color:var(--text-muted); }
     .cu-abaikan ul { margin:6px 0 0; padding-left:18px; } .cu-abaikan li { margin:2px 0; }
@@ -3801,6 +3810,7 @@
                 </div>
               </div>
               <p style="font-size:0.75rem; color:var(--text-muted); margin-top:4px;" data-i18n="form.masaHint">Masa Bertolak &nbsp;·&nbsp; Masa Balik</p>
+              <div id="amaran-masa" class="amaran-masa" hidden></div>
             </div>
 
             <!-- Nota -->
@@ -8417,6 +8427,7 @@
       const destinasi = document.getElementById('destinasi').value.trim() || (isCutiTujuan(tujuan) ? '-' : '');
       const nota = document.getElementById('nota').value.trim();
       if (!checkTajuk('nota', tujuan)) return;
+      if (!semakMasaAwalPagi('')) return;
       const masaBertolak = document.getElementById('masa_bertolak').value;
       const masaBalik = document.getElementById('masa_balik').value;
       const masa = masaBertolak && masaBalik ? `${masaBertolak} - ${masaBalik}` : masaBertolak || masaBalik || '';
@@ -8541,7 +8552,9 @@
       document.getElementById('nota').value = '';
       document.getElementById('multiday-toggle').checked = false;
       document.getElementById('masa_bertolak').value = '';
+      delete amaranMasaDiakui[''];
       document.getElementById('masa_balik').value = '';
+      kemaskiniAmaranMasa('');
       document.getElementById('tujuan').value = '';
       handleTujuanChange('');
       toggleMultiday(false);
@@ -9847,6 +9860,7 @@
               <input type="time" id="edit-masa-balik" class="form-input" style="width:100%;box-sizing:border-box;">
             </div>
           </div>
+          <div id="edit-amaran-masa" class="amaran-masa" hidden></div>
         </div>
         <div style="margin-bottom:18px;">
           <label for="edit-nota" style="font-size:0.78rem;color:var(--text-muted);display:block;margin-bottom:4px;">
@@ -10188,7 +10202,9 @@
       document.getElementById('edit-nota').value = record.nota || '';
       const [masaMula, masaBalik] = masaToPickers(record.masa);
       document.getElementById('edit-masa-mula').value = masaMula;
+      delete amaranMasaDiakui['edit-'];
       document.getElementById('edit-masa-balik').value = masaBalik;
+      kemaskiniAmaranMasa('edit-');
       const tujuanSel = document.getElementById('edit-tujuan');
       tujuanSel.value = record.tujuan || '';
       if (!tujuanSel.value) {
@@ -10210,12 +10226,74 @@
     function closeEditModal() {
       document.getElementById('edit-modal-overlay').style.display = 'none';
     }
+    // Masa 12:00 tengah malam – 5:59 pagi selalunya tersilap pilih (cth. 02:00 sedangkan maksudnya 2 petang).
+    // Amaran dipaparkan dalam borang di bawah medan masa; rekod hanya disimpan selepas pengguna memilih
+    // "Tukar ke petang" atau mengesahkan masa pagi itu.
+    const AMARAN_MASA = {
+      '': { mula: 'masa_bertolak', balik: 'masa_balik', kotak: 'amaran-masa' },
+      'edit-': { mula: 'edit-masa-mula', balik: 'edit-masa-balik', kotak: 'edit-amaran-masa' },
+    };
+    const amaranMasaDiakui = {};
+    function masaAwalPagi(v) { const m = /^(\d{2}):(\d{2})$/.exec(v || ''); return !!m && +m[1] < 6; }
+    function fmtMasa12(v) {
+      const [h, m] = v.split(':').map(Number);
+      const w = h === 0 ? 'tengah malam' : h < 12 ? 'pagi' : h < 14 ? 'tengah hari' : h < 19 ? 'petang' : 'malam';
+      return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${w}`;
+    }
+    const masaKePetang = v => `${String(+v.slice(0, 2) + 12).padStart(2, '0')}${v.slice(2)}`;
+    function medanMasaAwal(k) {
+      const c = AMARAN_MASA[k];
+      return [c.mula, c.balik].map(id => document.getElementById(id)).filter(el => el && masaAwalPagi(el.value));
+    }
+    const kunciMasa = k => [AMARAN_MASA[k].mula, AMARAN_MASA[k].balik].map(id => (document.getElementById(id) || {}).value || '').join('|');
+    function kemaskiniAmaranMasa(k) {
+      const kotak = document.getElementById(AMARAN_MASA[k].kotak);
+      if (!kotak) return;
+      const awal = medanMasaAwal(k);
+      kotak.classList.remove('goncang');
+      if (!awal.length) { kotak.hidden = true; kotak.innerHTML = ''; return; }
+      const sebut = awal.map(el => fmtMasa12(el.value)).join(' dan ');
+      const cadang = awal.map(el => fmtMasa12(masaKePetang(el.value))).join(' dan ');
+      kotak.hidden = false;
+      if (amaranMasaDiakui[k] === kunciMasa(k)) {
+        kotak.className = 'amaran-masa sah';
+        kotak.innerHTML = `<i class="fa-solid fa-circle-check"></i> Masa ${escapeHtml(sebut)} disahkan.`;
+        return;
+      }
+      kotak.className = 'amaran-masa';
+      kotak.innerHTML = `<div><i class="fa-solid fa-triangle-exclamation"></i> Anda memilih <strong>${escapeHtml(sebut)}</strong>. Adakah anda maksudkan <strong>${escapeHtml(cadang)}</strong>?</div>
+        <div class="amaran-masa-btn">
+          <button type="button" class="am-tukar" onclick="tukarMasaKePetang('${k}')"><i class="fa-solid fa-rotate"></i> Tukar ke ${escapeHtml(cadang)}</button>
+          <button type="button" class="am-kekal" onclick="kekalMasaPagi('${k}')">Ya, memang ${escapeHtml(sebut)}</button>
+        </div>`;
+    }
+    function tukarMasaKePetang(k) {
+      medanMasaAwal(k).forEach(el => { el.value = masaKePetang(el.value); });
+      delete amaranMasaDiakui[k];
+      kemaskiniAmaranMasa(k);
+    }
+    function kekalMasaPagi(k) { amaranMasaDiakui[k] = kunciMasa(k); kemaskiniAmaranMasa(k); }
+    function semakMasaAwalPagi(k) {
+      kemaskiniAmaranMasa(k);
+      if (!medanMasaAwal(k).length || amaranMasaDiakui[k] === kunciMasa(k)) return true;
+      const kotak = document.getElementById(AMARAN_MASA[k].kotak);
+      kotak.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      void kotak.offsetWidth; kotak.classList.add('goncang');
+      return false;
+    }
+    document.addEventListener('DOMContentLoaded', () => {
+      Object.entries(AMARAN_MASA).forEach(([k, c]) => [c.mula, c.balik].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) ['input', 'change'].forEach(ev => el.addEventListener(ev, () => kemaskiniAmaranMasa(k)));
+      }));
+    });
     async function submitEditModal(event) {
       event.preventDefault();
       if (!(await resolveCustomTujuan('edit-tujuan', 'edit-nota', 'Tugas Rasmi Lain'))) return;
       if (!applyJenisCuti('edit-', document.getElementById('edit-tujuan').value)) return;
       const ed = document.getElementById('edit-destinasi');
       if (!ed.value.trim() && isCutiTujuan(document.getElementById('edit-tujuan').value)) ed.value = '-';
+      if (!semakMasaAwalPagi('edit-')) return;
       const masaMula = document.getElementById('edit-masa-mula').value;
       const masaBalik = document.getElementById('edit-masa-balik').value;
       const body = {
