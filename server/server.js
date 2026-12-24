@@ -1976,11 +1976,43 @@ function gabungRekodBerturutan(rows) {
     if (akhir && kunci(akhir) === kunci(r)) {
       let d = addDaysStr(akhir.tarikhAkhir, 1), boleh = true;
       while (d < r.tarikh) { if (!isWeekend(d)) { boleh = false; break; } d = addDaysStr(d, 1); }
-      if (boleh) { akhir.tarikhAkhir = r.tarikh; continue; }
+      if (boleh) { akhir.tarikhAkhir = r.tarikh; akhir.tarikhSenarai.push(r.tarikh); continue; }
     }
-    out.push({ ...r, tarikhAkhir: r.tarikh });
+    out.push({ ...r, tarikhAkhir: r.tarikh, tarikhSenarai: [r.tarikh] });
   }
   return out.sort((x, y) => (x.tarikh < y.tarikh ? -1 : x.tarikh > y.tarikh ? 1 : String(x.nama).localeCompare(String(y.nama))));
+}
+
+// Tempoh yang ditanya (untuk ringkasan tepat oleh pelayan). Pulangkan { dari, hingga, tarikh? } atau null.
+const CHAT_HARI = { ahad: 0, sunday: 0, isnin: 1, monday: 1, selasa: 2, tuesday: 2, rabu: 3, wednesday: 3,
+  khamis: 4, thursday: 4, jumaat: 5, friday: 5, sabtu: 6, saturday: 6 };
+function extractChatTempoh(message, today) {
+  const text = String(message || '').toLowerCase();
+  const dow = new Date(today + 'T00:00:00Z').getUTCDay();
+  const isninIni = addDaysStr(today, -((dow + 6) % 7));
+  const tarikh = extractChatDates(message, today);
+  if (tarikh.length) return { dari: [...tarikh].sort()[0], hingga: [...tarikh].sort().slice(-1)[0], tarikh };
+  const bulan = extractChatMonthRange(message, today);
+  if (bulan) return { dari: bulan[0], hingga: bulan[1] };
+  if (/minggu\s+(depan|hadapan)|next\s+week/.test(text)) return { dari: addDaysStr(isninIni, 7), hingga: addDaysStr(isninIni, 13) };
+  if (/minggu\s+(lepas|lalu)|last\s+week/.test(text)) return { dari: addDaysStr(isninIni, -7), hingga: addDaysStr(isninIni, -1) };
+  if (/minggu\s+ini|this\s+week/.test(text)) return { dari: isninIni, hingga: addDaysStr(isninIni, 6) };
+  for (const [nama, n] of Object.entries(CHAT_HARI)) {
+    const m = new RegExp(`(^|[^a-z])(hari\\s+)?${nama}(?![a-z])(\\s+(depan|hadapan|ini|lepas|lalu))?`).exec(text)
+      || new RegExp(`(next|this|last)\\s+${nama}`).exec(text);
+    if (!m) continue;
+    const arah = (m[4] || m[1] || '').trim();
+    let d = addDaysStr(isninIni, (n + 6) % 7);
+    if (/depan|hadapan|next/.test(arah)) d = addDaysStr(d, 7);
+    else if (/lepas|lalu|last/.test(arah)) d = addDaysStr(d, -7);
+    else if (d < today) d = addDaysStr(d, 7);
+    return { dari: d, hingga: d };
+  }
+  if (/\blusa\b/.test(text)) return { dari: addDaysStr(today, 2), hingga: addDaysStr(today, 2) };
+  if (/\besok\b|\btomorrow\b/.test(text)) return { dari: addDaysStr(today, 1), hingga: addDaysStr(today, 1) };
+  if (/\bsemalam\b|\byesterday\b/.test(text)) return { dari: addDaysStr(today, -1), hingga: addDaysStr(today, -1) };
+  if (/hari\s+ini|\btoday\b|sekarang|\bnow\b/.test(text)) return { dari: today, hingga: today };
+  return null;
 }
 
 const CHAT_MAKS_BARIS = 500;
@@ -4292,12 +4324,90 @@ ${memo.cover.text}`,
       const contextLines = allRecords.map(r =>
         `- ${r.nama} | ${r.sektor || '-'} | ${r.tarikh === r.tarikhAkhir ? r.tarikh : `${r.tarikh} hingga ${r.tarikhAkhir}`} | Tujuan: ${medan(r.tujuan)} | Destinasi: ${medan(r.destinasi)} | Masa: ${medan(r.masa)} | Tajuk/Nota: ${shortNota(r.nota)}`
       ).join('\n');
-      const julatTeks = `${julat.dari} hingga ${julat.hingga}` + (tarikhDisebut.length ? ` (serta ${tarikhDisebut.join(', ')})` : '');
-      console.log(`[ejen] konteks: ${allRecords.length} baris, julat ${julatTeks}${dipotong ? ' (dipotong)' : ''}`);
-      // Hari dalam minggu & cuti umum diberi terus supaya model tidak perlu mengira/meneka
       const HARI_BM = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
       const HARI_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
       const dowOf = d => new Date(d + 'T00:00:00Z').getUTCDay();
+      // SENARAI HARIAN dikira oleh pelayan (tepat): siapa keluar pada setiap tarikh, supaya model tidak perlu
+      // menapis julat tarikh yang bertindih sendiri (punca nama tercicir).
+      const kategoriRekod = t => {
+        const v = String(t || '').toLowerCase();
+        if (!v || v === 'berada di pejabat' || v === 'cuti umum') return null;
+        if (v.includes('kebenaran keluar')) return 'kebenaran';
+        if (v.includes('cuti')) return 'cuti';
+        return 'luar';
+      };
+      const harian = new Map();
+      for (const r of allRecords) {
+        const kat = kategoriRekod(r.tujuan);
+        if (!kat) continue;
+        for (const d of (r.tarikhSenarai || [r.tarikh])) {
+          if (!harian.has(d)) harian.set(d, { luar: [], kebenaran: [], cuti: [] });
+          const nm = String(r.nama || '').trim();
+          const senarai = harian.get(d)[kat];
+          const label = kat === 'kebenaran' && r.masa ? `${nm} (${medan(r.masa)})` : nm;
+          if (!senarai.includes(label)) senarai.push(label);
+        }
+      }
+      const isWeekendD = d => { const w = new Date(d + 'T00:00:00Z').getUTCDay(); return w === 0 || w === 6; };
+      for (let d = julat.dari; d <= julat.hingga; d = addDaysStr(d, 1)) {
+        if (!isWeekendD(d) && !harian.has(d)) harian.set(d, { luar: [], kebenaran: [], cuti: [] });
+      }
+      const L = lang === 'en'
+        ? { luar: 'On duty outside', kebenaran: 'Time permission', cuti: 'On leave', tiada: 'nobody out', jumlah: 'total out' }
+        : { luar: 'Bertugas di luar', kebenaran: 'Kebenaran keluar', cuti: 'Bercuti', tiada: 'tiada pegawai keluar', jumlah: 'jumlah keluar' };
+      const senaraiHarian = [...harian.keys()].sort().map(d => {
+        const h = harian.get(d);
+        const hari = lang === 'en' ? HARI_EN[dowOf(d)] : HARI_BM[dowOf(d)];
+        const n = h.luar.length + h.kebenaran.length + h.cuti.length;
+        if (!n) return `${d} (${hari}): ${L.tiada}`;
+        const bah = ['luar', 'kebenaran', 'cuti'].filter(k => h[k].length).map(k => `${L[k]} (${h[k].length}): ${h[k].sort().join(', ')}`);
+        return `${d} (${hari}) [${L.jumlah} ${n}]: ${bah.join('; ')}`;
+      }).join('\n');
+      // RINGKASAN TEMPOH: senarai penuh pegawai keluar dalam tempoh yang ditanya, dikira oleh pelayan
+      const tempoh = extractChatTempoh(userMessage, todayStr);
+      let ringkasanTempoh = '';
+      if (tempoh) {
+        // Jawatan & sektor setiap pegawai dipaparkan terus dalam ringkasan supaya tapisan ikut jawatan/sektor tepat
+        const infoStaf = new Map();
+        try {
+          const { rows: sj } = await pool.query('SELECT nama, jawatan, sektor FROM staff');
+          for (const x of sj) infoStaf.set(normNama(x.nama), x);
+        } catch (e) { console.error('[ejen] info staf:', e.message); }
+        const labelPeg = (nm, sektorRekod) => {
+          const x = infoStaf.get(normNama(nm));
+          const jaw = x && x.jawatan ? String(x.jawatan).replace(/[\r\n|;\[\]]+/g, ' ').trim().slice(0, 80) : '';
+          return `${nm} (${[jaw, (x && x.sektor) || sektorRekod].filter(Boolean).join(', ')})`;
+        };
+        const sektorPeg = new Map();
+        const dalam = d => (tempoh.tarikh ? tempoh.tarikh.includes(d) : d >= tempoh.dari && d <= tempoh.hingga);
+        const pegawai = { luar: new Map(), kebenaran: new Map(), cuti: new Map() };
+        for (const r of allRecords) {
+          const kat = kategoriRekod(r.tujuan);
+          if (!kat) continue;
+          const tk = (r.tarikhSenarai || [r.tarikh]).filter(dalam);
+          if (!tk.length) continue;
+          const nm = String(r.nama || '').trim();
+          if (!sektorPeg.has(nm)) sektorPeg.set(nm, r.sektor || '');
+          const set = pegawai[kat].get(nm) || new Set();
+          tk.forEach(d => set.add(d));
+          pegawai[kat].set(nm, set);
+        }
+        const fmt = d => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+        const fmtTarikh = set => {
+          const t = [...set].sort();
+          return t.length === 1 ? fmt(t[0]) : `${fmt(t[0])} hingga ${fmt(t[t.length - 1])}, ${t.length} ${lang === 'en' ? 'days' : 'hari'}`;
+        };
+        const semuaNama = new Set([...pegawai.luar.keys(), ...pegawai.kebenaran.keys(), ...pegawai.cuti.keys()]);
+        const bah = ['luar', 'kebenaran', 'cuti'].map(k => {
+          const e = [...pegawai[k].entries()].sort((a, b) => a[0].localeCompare(b[0]));
+          return `${L[k]} (${e.length}): ${e.length ? e.map(([n, set]) => `${labelPeg(n, sektorPeg.get(n))} [${fmtTarikh(set)}]`).join('; ') : '-'}`;
+        });
+        const tempohTeks = tempoh.tarikh ? tempoh.tarikh.join(', ') : (tempoh.dari === tempoh.hingga ? tempoh.dari : `${tempoh.dari} hingga ${tempoh.hingga}`);
+        ringkasanTempoh = `${tempohTeks}: ${semuaNama.size} ${lang === 'en' ? 'officers out' : 'pegawai keluar'}\n${bah.join('\n')}`;
+      }
+      const julatTeks = `${julat.dari} hingga ${julat.hingga}` + (tarikhDisebut.length ? ` (serta ${tarikhDisebut.join(', ')})` : '');
+      console.log(`[ejen] konteks: ${allRecords.length} baris, julat ${julatTeks}${dipotong ? ' (dipotong)' : ''}`);
+      // Hari dalam minggu & cuti umum diberi terus supaya model tidak perlu mengira/meneka
       const hariIni = lang === 'en' ? HARI_EN[dowOf(todayStr)] : HARI_BM[dowOf(todayStr)];
       const hariKalendar = Math.min(62, Math.max(15, Math.round((new Date(julat.hingga) - new Date(todayStr)) / 86400000) + 1));
       const kalendarLines = Array.from({ length: hariKalendar }, (_, i) => {
@@ -4346,11 +4456,19 @@ STRICT RULES:
 OFFICER DIRECTORY (Name | Position | Sector | Role):
 ${direktoriLines || 'Not available.'}
 
+${ringkasanTempoh ? `PERIOD SUMMARY for the period in the question (computed exactly by the system — your list of who is out MUST contain exactly these officers, no more and no fewer; the dates in [ ] are their dates within this period):
+${ringkasanTempoh}
+
+` : ''}DAILY LIST (computed exactly by the system: who is out on each date; working days with nobody out are listed too):
+${senaraiHarian || 'None.'}
+
 MOVEMENT RECORDS (complete for ${julatTeks}; "A hingga B" = the same movement on every working day from A to B):
 ${contextLines || 'No records found.'}
 
 HOW TO ANSWER:
-- For today's movements, only use records dated ${todayStr}
+- If a PERIOD SUMMARY is given and the question is about who is out / on leave / on duty in that period, your list must match it exactly (filter it further only by position, sector or name if the question asks). Show the dates within the period as given in [ ]
+- To decide WHO is out on a date or period (today, tomorrow, a week, a month), take the names ONLY from the DAILY LIST for those dates (for a period, combine every date in it, each officer once). Include every name listed there and no other. Then take each officer's details from MOVEMENT RECORDS
+- For today's movements, only use the DAILY LIST line for ${todayStr}
 - ${pejabatRuleEn}
 - Whenever you mention an officer's movement, give its details: date (DD/MM/YYYY), time if stated, destination, purpose, and the title/notes if any. Skip a detail only if it is "tidak dinyatakan" or "tiada".
 - If listing people: use "1. Name — DD/MM/YYYY, time, at Destination: Purpose — title" format (one line each; the 2-4 sentence limit does not apply to the list)
@@ -4381,11 +4499,19 @@ PERATURAN KETAT:
 DIREKTORI PEGAWAI (Nama | Jawatan | Sektor | Peranan):
 ${direktoriLines || 'Tiada.'}
 
+${ringkasanTempoh ? `RINGKASAN TEMPOH bagi tempoh dalam soalan (dikira tepat oleh sistem — senarai siapa keluar dalam jawapan anda MESTI mengandungi pegawai ini sahaja, tidak lebih dan tidak kurang; tarikh dalam [ ] ialah tarikh mereka dalam tempoh ini):
+${ringkasanTempoh}
+
+` : ''}SENARAI HARIAN (dikira tepat oleh sistem: siapa keluar pada setiap tarikh; hari bekerja tanpa pegawai keluar turut disenaraikan):
+${senaraiHarian || 'Tiada.'}
+
 REKOD PERGERAKAN (lengkap bagi ${julatTeks}; "A hingga B" = pergerakan yang sama pada setiap hari bekerja dari A hingga B):
 ${contextLines || 'Tiada rekod dijumpai.'}
 
 CARA MENJAWAB:
-- Untuk pergerakan hari ini, gunakan hanya rekod bertarikh ${todayStr}
+- Jika RINGKASAN TEMPOH diberi dan soalan tentang siapa keluar / bercuti / bertugas dalam tempoh itu, senarai anda mesti sama dengannya (tapis lagi hanya mengikut jawatan, sektor atau nama jika soalan meminta). Tunjukkan tarikh dalam tempoh itu seperti dalam [ ]
+- Untuk menentukan SIAPA keluar pada sesuatu tarikh atau tempoh (hari ini, esok, minggu, bulan), ambil nama HANYA daripada SENARAI HARIAN bagi tarikh itu (untuk tempoh, gabungkan setiap tarikh dalamnya, setiap pegawai sekali). Masukkan setiap nama yang tersenarai di situ dan jangan tambah nama lain. Kemudian ambil butiran setiap pegawai daripada REKOD PERGERAKAN
+- Untuk pergerakan hari ini, gunakan hanya baris SENARAI HARIAN bagi ${todayStr}
 - ${pejabatRuleBm}
 - Setiap kali menyebut pergerakan pegawai, nyatakan butirannya: tarikh (DD/MM/YYYY), masa jika ada, destinasi, tujuan, dan tajuk/nota jika ada. Langkau butiran hanya jika ia "tidak dinyatakan" atau "tiada".
 - Jika senarai orang: guna format "1. Nama — DD/MM/YYYY, masa, di Destinasi: Tujuan — tajuk" (satu baris setiap orang; had 2-4 ayat tidak terpakai pada senarai)
