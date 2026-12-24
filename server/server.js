@@ -1287,7 +1287,7 @@ Peraturan:
 
   let parsed;
   try {
-    parsed = await aiJana({ system, message, json: true, temperature: 0, maxTokens: 4096, timeoutMs: 30000 }); // termasuk token pemikiran model
+    parsed = await aiJana({ system, message, json: true, temperature: 0, timeoutMs: 30000 });
     if (!parsed || typeof parsed !== 'object') throw new Error('bukan objek');
   } catch (err) {
     console.error('[tempahan] Ralat Ejen:', err.message);
@@ -4074,7 +4074,7 @@ CARA MENJAWAB:
 - Jangan reka atau andaikan data yang tiada dalam rekod`;
 
       try {
-        const reply = await aiJana({ system: systemPrompt, message: userMessage, temperature: 0.2, maxTokens: 4096, timeoutMs: 40000 });
+        const reply = await aiJana({ system: systemPrompt, message: userMessage, temperature: 0.2, timeoutMs: 40000 });
         sendJSON(res, 200, { reply });
       } catch (e) {
         console.error('[ejen] ralat model AI:', e.message);

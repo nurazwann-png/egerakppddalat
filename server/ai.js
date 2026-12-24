@@ -61,7 +61,7 @@ class AiError extends Error {
  * opts: { system, message, json (true = jawapan JSON), temperature, maxTokens, timeoutMs, parts (bahagian tambahan cth. PDF) }
  * Pulangkan teks jawapan (atau objek jika json: true).
  */
-async function jana({ system, message, json = false, temperature = 0.2, maxTokens = 2048, timeoutMs = 30000, parts = [] }) {
+async function jana({ system, message, json = false, temperature = 0.2, maxTokens = 8192, timeoutMs = 30000, parts = [], thinkingLevel = 'LOW' }) {
   const [token, project] = await Promise.all([accessToken(), projectId()]);
   if (!project) throw new AiError('Projek GCP untuk Vertex AI tidak ditetapkan.', 503);
   const host = LOCATION === 'global' ? 'aiplatform.googleapis.com' : `${LOCATION}-aiplatform.googleapis.com`;
@@ -69,7 +69,9 @@ async function jana({ system, message, json = false, temperature = 0.2, maxToken
   const body = {
     ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
     contents: [{ role: 'user', parts: [...parts, { text: message }] }],
-    generationConfig: { temperature, maxOutputTokens: maxTokens, ...(json ? { responseMimeType: 'application/json' } : {}) },
+    // Pemikiran model dihadkan (LOW): lebih pantas dan tidak menghabiskan had token sebelum jawapan ditulis
+    generationConfig: { temperature, maxOutputTokens: maxTokens, ...(thinkingLevel ? { thinkingConfig: { thinkingLevel } } : {}),
+      ...(json ? { responseMimeType: 'application/json' } : {}) },
   };
   let r;
   try {
@@ -95,6 +97,12 @@ async function jana({ system, message, json = false, temperature = 0.2, maxToken
   if (!text) {
     console.error(`[vertex] tiada teks: finishReason=${cand && cand.finishReason} block=${j.promptFeedback && j.promptFeedback.blockReason}`);
     throw new AiError('Model AI tidak memberikan jawapan.', 502);
+  }
+  // Jawapan yang tidak selesai (cth. MAX_TOKENS) boleh mengandungi separuh fikiran model: jangan dipaparkan
+  if (cand.finishReason && cand.finishReason !== 'STOP') {
+    const u = j.usageMetadata || {};
+    console.error(`[vertex] jawapan tidak lengkap: finishReason=${cand.finishReason} prompt=${u.promptTokenCount} fikir=${u.thoughtsTokenCount} jawapan=${u.candidatesTokenCount}`);
+    throw new AiError('Model AI tidak dapat melengkapkan jawapan.', 502);
   }
   if (!json) return text;
   // Ambil objek JSON walaupun model membalutnya dengan ``` atau ayat pengenalan
