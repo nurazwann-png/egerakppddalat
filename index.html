@@ -2562,7 +2562,7 @@
     .cu-draf { border:1px solid #93c5fd; background:rgba(29,78,216,0.04); border-radius:12px; padding:12px; margin:10px 0 14px; }
     .cu-draf-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-weight:700; font-size:0.88rem; margin-bottom:8px; }
     .cu-amaran { margin:6px 0; padding:8px 10px; border-radius:8px; background:#fffbeb; border:1px solid #fcd34d; color:#92400e; font-size:0.8rem; }
-    .cu-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
+    .cu-table { width:100%; min-width:860px; border-collapse:collapse; font-size:0.82rem; }
     .cu-table th { text-align:left; font-size:0.72rem; color:var(--text-muted); font-weight:700; padding:6px 6px; border-bottom:1px solid var(--border-color); }
     .cu-table td { padding:6px; border-bottom:1px solid var(--border-color); vertical-align:top; }
     .cu-table tr.cu-off td { opacity:0.45; }
@@ -2574,6 +2574,10 @@
     .cu-subtitle { font-weight:700; font-size:0.85rem; margin:12px 0 6px; }
     .cu-jenis { font-size:0.72rem; font-weight:600; padding:2px 8px; border-radius:50px; background:#e0e7ff; color:#3730a3; }
     .cu-manual { margin-top:12px; font-size:0.85rem; }
+    .cu-abaikan { margin-top:10px; font-size:0.8rem; }
+    .cu-abaikan summary { cursor:pointer; font-weight:600; color:var(--text-muted); }
+    .cu-abaikan ul { margin:6px 0 0; padding-left:18px; } .cu-abaikan li { margin:2px 0; }
+    .cu-abaikan li span { color:var(--text-muted); } .cu-abaikan li em { color:#64748b; font-size:0.72rem; }
     .cu-manual summary { cursor:pointer; font-weight:600; color:#1d4ed8; }
     .cu-scroll { overflow-x:auto; }
     .calendar-day.cal-cuti { color:#b91c1c; background:rgba(220,38,38,0.08); font-weight:700; }
@@ -3304,11 +3308,11 @@
               <label for="cu-tahun" class="tp-sr">Tahun</label>
               <select id="cu-tahun" class="form-select tp-input-sm" onchange="cuLoad()"></select>
             </div>
-            <p class="tp-hint">Muat naik dokumen rasmi senarai cuti umum <strong>Persekutuan</strong> atau <strong>Negeri Sarawak</strong> (PDF atau gambar). AI (Gemini) membaca dokumen dan mencadangkan senarai cuti; anda <strong>mesti menyemak dan mengesahkan</strong> sebelum ia digunakan. Pada hari cuti umum yang disahkan, semua pegawai tanpa rekod diletakkan <strong>"Cuti Umum"</strong> secara automatik (menggantikan "Berada di Pejabat").</p>
+            <p class="tp-hint">Muat naik satu atau lebih dokumen rasmi (cth. senarai cuti <strong>Persekutuan</strong>, cuti <strong>Negeri Sarawak</strong>, atau takwim) dalam bentuk PDF atau gambar. AI (Gemini) memilih <strong>hari kelepasan am (cuti umum) sahaja</strong> dan menggabungkan hasil semua dokumen; anda <strong>mesti menyemak dan mengesahkan</strong> sebelum ia digunakan. Pada hari cuti umum yang disahkan, semua pegawai tanpa rekod diletakkan <strong>"Cuti Umum"</strong> secara automatik (menggantikan "Berada di Pejabat").</p>
             <div class="cu-upload">
               <label for="cu-fail" class="cu-upload-btn"><i class="fa-solid fa-file-arrow-up"></i> Pilih dokumen takwim</label>
-              <input type="file" id="cu-fail" accept="application/pdf,image/png,image/jpeg,image/webp" onchange="cuBaca(this)" hidden>
-              <span id="cu-upload-status" class="cu-upload-status">PDF, PNG, JPG atau WEBP · maksimum 10 MB</span>
+              <input type="file" id="cu-fail" accept="application/pdf,image/png,image/jpeg,image/webp" multiple onchange="cuBaca(this)" hidden>
+              <span id="cu-upload-status" class="cu-upload-status">PDF, PNG, JPG atau WEBP · sehingga 5 fail, 10 MB setiap satu</span>
             </div>
             <div id="cu-draf"></div>
             <div class="cu-subtitle">Cuti umum disahkan</div>
@@ -6539,27 +6543,65 @@
         fr.readAsDataURL(file);
       });
     }
+    const CU_MAKS_FAIL = 5;
     async function cuBaca(input) {
-      const file = input.files && input.files[0];
+      const files = [...(input.files || [])];
       input.value = '';
-      if (!file) return;
-      if (file.size > 10 * 1024 * 1024) { showToast('Fail terlalu besar (maksimum 10 MB).', 'error'); return; }
+      if (!files.length) return;
+      if (files.length > CU_MAKS_FAIL) { showToast(`Pilih sehingga ${CU_MAKS_FAIL} dokumen sahaja pada satu masa.`, 'error'); return; }
+      const besar = files.find(f => f.size > 10 * 1024 * 1024);
+      if (besar) { showToast(`${besar.name} terlalu besar (maksimum 10 MB setiap fail).`, 'error'); return; }
       const btn = document.querySelector('.cu-upload-btn');
       const st = document.getElementById('cu-upload-status');
       btn.classList.add('sibuk');
-      st.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> AI sedang membaca <strong>${escapeHtml(file.name)}</strong>… (boleh mengambil masa hingga satu minit)`;
+      const hasil = [], gagal = [];
       try {
-        const fail = await cuBacaFail(file);
-        const r = await cuApi('/admin/cuti-umum/baca', { method: 'POST', body: JSON.stringify({ fail, mime: file.type, nama_fail: file.name }) });
-        if (!r.ok) { showToast(r.data.error || 'Dokumen tidak dapat dibaca.', 'error'); st.textContent = 'PDF, PNG, JPG atau WEBP · maksimum 10 MB'; return; }
-        cuDraf = { ...r.data, sumber: file.name };
-        st.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> ${escapeHtml(file.name)}: ${r.data.cuti.length} tarikh dijumpai. Sila semak di bawah.`;
+        // Satu dokumen satu permintaan: had saiz dan masa setiap bacaan kekal kecil
+        for (let i = 0; i < files.length; i++) {
+          const f = files[i];
+          st.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> AI sedang membaca dokumen ${i + 1}/${files.length}: <strong>${escapeHtml(f.name)}</strong>…`;
+          try {
+            const r = await cuApi('/admin/cuti-umum/baca', { method: 'POST', body: JSON.stringify({ fail: await cuBacaFail(f), mime: f.type, nama_fail: f.name }) });
+            if (r.ok) hasil.push({ nama: f.name, data: r.data }); else gagal.push(`${f.name}: ${r.data.error || 'tidak dapat dibaca'}`);
+          } catch (e) { gagal.push(`${f.name}: tidak dapat dibaca`); }
+        }
+        if (!hasil.length) { showToast(gagal[0] || 'Dokumen tidak dapat dibaca.', 'error'); st.textContent = 'PDF, PNG, JPG atau WEBP · sehingga 5 fail, 10 MB setiap satu'; return; }
+        cuDraf = cuGabung(hasil);
+        cuDraf.gagal = gagal;
+        st.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> ${hasil.length} dokumen dibaca: ${cuDraf.cuti.length} cuti umum dijumpai${gagal.length ? `, ${gagal.length} dokumen gagal` : ''}. Sila semak di bawah.`;
         cuRenderDraf();
-      } catch (e) {
-        showToast('Dokumen tidak dapat dibaca.', 'error');
       } finally {
         btn.classList.remove('sibuk');
       }
+    }
+    // Gabung hasil beberapa dokumen: satu baris bagi setiap tarikh, dengan amaran jika dokumen tidak sepakat
+    function cuGabung(hasil) {
+      const peta = new Map(), amaran = [], diabaikan = [], tahun = {};
+      const norm = x => String(x || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const sw = v => v === true ? 'Ya' : v === false ? 'Tidak' : 'tidak dinyatakan';
+      for (const { nama, data } of hasil) {
+        const lbl = hasil.length > 1 ? `${nama}: ` : '';
+        (data.amaran || []).forEach(a => amaran.push(lbl + a));
+        (data.diabaikan || []).forEach(d => diabaikan.push({ ...d, fail: nama }));
+        if (data.tahun) tahun[data.tahun] = (tahun[data.tahun] || 0) + 1;
+        for (const c of data.cuti || []) {
+          const ada = peta.get(c.tarikh);
+          if (!ada) { peta.set(c.tarikh, { ...c, amaran: [...(c.amaran || [])], sumber: [nama] }); continue; }
+          if (!ada.sumber.includes(nama)) ada.sumber.push(nama);
+          if (norm(ada.nama) !== norm(c.nama)) ada.amaran.push(`Nama berbeza dalam ${nama}: "${c.nama}".`);
+          if (ada.sarawak !== c.sarawak) {
+            if (ada.sarawak == null) { ada.sarawak = c.sarawak; ada.amaran = ada.amaran.filter(a => !/tidak menyatakan sama ada terpakai/.test(a)); }
+            else if (c.sarawak != null) ada.amaran.push(`Dokumen tidak sepakat tentang Sarawak (${nama}: ${sw(c.sarawak)}).`);
+            ada.pilih = ada.sarawak !== false;
+          }
+          if (ada.jenis === 'persekutuan' && c.jenis !== 'persekutuan') ada.jenis = c.jenis;
+        }
+      }
+      const cuti = [...peta.values()].sort((x, y) => x.tarikh.localeCompare(y.tarikh));
+      const tahunUtama = Object.entries(tahun).sort((a, b) => b[1] - a[1])[0];
+      return { tahun: tahunUtama ? +tahunUtama[0] : null, banyak: hasil.length > 1,
+        tajuk_dokumen: hasil.length > 1 ? `${hasil.length} dokumen` : hasil[0].data.tajuk_dokumen,
+        cuti, amaran: [...new Set(amaran)], diabaikan, sumber: hasil.map(h => h.nama).join(', ').slice(0, 150) };
     }
     function cuRenderDraf() {
       const box = document.getElementById('cu-draf');
@@ -6569,8 +6611,9 @@
       box.innerHTML = `<div class="cu-draf">
         <div class="cu-draf-head"><span><i class="fa-solid fa-wand-magic-sparkles"></i> Draf daripada AI${cuDraf.tajuk_dokumen ? `: ${escapeHtml(cuDraf.tajuk_dokumen)}` : ''}${cuDraf.tahun ? ` (${cuDraf.tahun})` : ''}</span>
           <span style="font-weight:600;color:var(--text-muted);font-size:0.78rem;">Semak setiap baris dengan dokumen asal. Nyahtanda yang tidak terpakai di Sarawak.</span></div>
+        ${(cuDraf.gagal || []).map(a => `<div class="cu-amaran" style="background:#fef2f2;border-color:#fca5a5;color:#991b1b;"><i class="fa-solid fa-circle-xmark"></i> ${escapeHtml(a)}</div>`).join('')}
         ${(cuDraf.amaran || []).map(a => `<div class="cu-amaran"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(a)}</div>`).join('')}
-        <div class="cu-scroll"><table class="cu-table"><thead><tr><th style="width:28px;"></th><th style="width:150px;">Tarikh</th><th style="width:70px;">Hari</th><th>Nama cuti</th><th style="width:150px;">Jenis</th><th style="width:110px;">Sarawak?</th><th style="width:50px;">Hlm.</th></tr></thead><tbody>
+        <div class="cu-scroll"><table class="cu-table"><thead><tr><th style="width:28px;"></th><th style="width:150px;">Tarikh</th><th style="width:70px;">Hari</th><th>Nama cuti</th><th style="width:150px;">Jenis</th><th style="width:110px;">Sarawak?</th><th style="width:${cuDraf.banyak ? 150 : 50}px;">${cuDraf.banyak ? 'Sumber' : 'Hlm.'}</th></tr></thead><tbody>
         ${cuDraf.cuti.map((c, i) => `<tr class="${c.pilih ? '' : 'cu-off'}">
           <td><input type="checkbox" aria-label="Pilih ${escapeHtml(c.nama)}" ${c.pilih ? 'checked' : ''} onchange="cuDraf.cuti[${i}].pilih=this.checked;cuRenderDraf()"></td>
           <td><input type="date" value="${c.tarikh}" aria-label="Tarikh" onchange="cuDraf.cuti[${i}].tarikh=this.value;cuRenderDraf()"></td>
@@ -6579,10 +6622,13 @@
             ${c.catatan ? `<span class="cu-warn" style="color:var(--text-muted);"><i class="fa-solid fa-circle-info"></i> ${escapeHtml(c.catatan)}</span>` : ''}
             ${(c.amaran || []).map(a => `<span class="cu-warn"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(a)}</span>`).join('')}</td>
           <td><select aria-label="Jenis" onchange="cuDraf.cuti[${i}].jenis=this.value">${Object.entries(CU_JENIS).map(([k, v]) => `<option value="${k}" ${c.jenis === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
-          <td>${sarawak(c)}</td><td>${c.halaman || '-'}</td></tr>`).join('')}
+          <td>${sarawak(c)}</td><td style="font-size:0.72rem;color:var(--text-muted);">${cuDraf.banyak ? (c.sumber || []).map(escapeHtml).join('<br>') : (c.halaman || '-')}</td></tr>`).join('')}
         </tbody></table></div>
+        ${(cuDraf.diabaikan || []).length ? `<details class="cu-abaikan"><summary>Item yang diabaikan oleh AI kerana bukan cuti umum (${cuDraf.diabaikan.length})</summary>
+          <ul>${cuDraf.diabaikan.map(d => `<li>${d.tarikh ? `<strong>${cuTarikh(d.tarikh)}</strong> · ` : ''}${escapeHtml(d.nama)}${d.sebab ? ` <span>(${escapeHtml(d.sebab)})</span>` : ''}${cuDraf.banyak ? ` <em>${escapeHtml(d.fail)}</em>` : ''}</li>`).join('')}</ul>
+          <p class="tp-hint" style="margin:6px 0 0;">Jika ada cuti umum yang tersilap diabaikan, tambah secara manual selepas menyimpan.</p></details>` : ''}
         <div class="cu-draf-actions">
-          <button type="button" class="tp-btn tp-btn-outline" onclick="cuDraf=null;cuRenderDraf();document.getElementById('cu-upload-status').textContent='PDF, PNG, JPG atau WEBP · maksimum 10 MB'">Batal</button>
+          <button type="button" class="tp-btn tp-btn-outline" onclick="cuDraf=null;cuRenderDraf();document.getElementById('cu-upload-status').textContent='PDF, PNG, JPG atau WEBP · sehingga 5 fail, 10 MB setiap satu'">Batal</button>
           <button type="button" class="submit-btn" style="margin-top:0;width:auto;padding:10px 18px;" ${n ? '' : 'disabled'} onclick="cuSahkan(this)"><i class="fa-solid fa-check-double"></i> Sahkan &amp; simpan ${n} cuti</button>
         </div></div>`;
     }
@@ -6597,7 +6643,7 @@
       showToast(`${r.data.disimpan} cuti umum disahkan.${r.data.rekod_auto ? ` ${r.data.rekod_auto} rekod pegawai dikemas kini kepada Cuti Umum.` : ''}`, 'success');
       const tahun = pilih[0].tarikh.slice(0, 4);
       cuDraf = null; cuRenderDraf();
-      document.getElementById('cu-upload-status').textContent = 'PDF, PNG, JPG atau WEBP · maksimum 10 MB';
+      document.getElementById('cu-upload-status').textContent = 'PDF, PNG, JPG atau WEBP · sehingga 5 fail, 10 MB setiap satu';
       const sel = document.getElementById('cu-tahun');
       if ([...sel.options].some(o => o.value === tahun)) sel.value = tahun;
       await Promise.all([cuLoad(), loadCutiUmum()]);

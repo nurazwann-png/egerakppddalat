@@ -1724,17 +1724,22 @@ async function selarasHariCuti(tarikhList) {
 const CUTI_JENIS = ['persekutuan', 'negeri', 'gantian'];
 const CUTI_MIME = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
 async function bacaDokumenCuti(b64, mime) {
-  const system = `Anda membaca dokumen rasmi senarai hari kelepasan am (cuti umum) di Malaysia, untuk pejabat di Negeri Sarawak.
-Ekstrak SETIAP cuti yang disenaraikan dalam dokumen. Pulangkan JSON SAHAJA:
-{"tahun": number|null, "tajuk_dokumen": string, "cuti": [{"tarikh": "YYYY-MM-DD", "nama": string, "jenis": "persekutuan"|"negeri"|"gantian", "sarawak": true|false|null, "halaman": number|null, "catatan": string}]}
+  const system = `Anda membaca dokumen rasmi (takwim, pekeliling atau senarai cuti) di Malaysia, untuk pejabat kerajaan di Negeri Sarawak.
+Tugas anda: kenal pasti HANYA hari kelepasan am / cuti umum (public holiday) yang diwartakan, iaitu hari pejabat kerajaan ditutup.
+Pulangkan JSON SAHAJA:
+{"tahun": number|null, "tajuk_dokumen": string,
+ "cuti": [{"tarikh": "YYYY-MM-DD", "nama": string, "jenis": "persekutuan"|"negeri"|"gantian", "sarawak": true|false|null, "halaman": number|null, "catatan": string}],
+ "diabaikan": [{"tarikh": "YYYY-MM-DD"|null, "nama": string, "sebab": string}]}
 Peraturan:
+- Masukkan dalam "cuti" HANYA hari kelepasan am / cuti umum (persekutuan, negeri, cuti ganti, atau cuti peristiwa yang diisytiharkan sebagai cuti umum).
+- JANGAN masukkan dalam "cuti" (letakkan dalam "diabaikan" dengan sebab ringkas): cuti sekolah / cuti penggal / cuti perayaan sekolah, hari peperiksaan, aktiviti atau program, hari sambutan atau peringatan yang bukan cuti umum (cth. Hari Guru, Hari Wanita), hujung minggu biasa, dan tarikh lain yang bukan hari kelepasan am.
 - Ambil maklumat HANYA daripada dokumen. Jangan tambah cuti yang tiada dalam dokumen dan jangan teka tarikh.
 - "sarawak": true jika dokumen menunjukkan cuti itu terpakai di Sarawak (lajur/tanda Sarawak, dokumen khusus Negeri Sarawak, atau dinyatakan untuk semua negeri); false jika dokumen menunjukkan ia TIDAK terpakai di Sarawak; null jika dokumen tidak menyatakan.
 - "jenis": "persekutuan" untuk cuti kebangsaan/persekutuan, "negeri" untuk cuti negeri, "gantian" untuk cuti ganti atau cuti tambahan/peristiwa.
 - Cuti berbilang hari (cth. Tahun Baharu Cina, Hari Gawai): satu entri bagi setiap tarikh.
 - Tarikh yang tertakluk kepada perubahan (cth. bergantung pada anak bulan): masukkan tarikh dalam dokumen dan nyatakan dalam "catatan".
 - "nama" dalam Bahasa Melayu seperti tertulis dalam dokumen. "halaman" ialah nombor halaman tempat tarikh itu dijumpai.`;
-  const hasil = await aiJana({ system, message: 'Ekstrak senarai cuti umum daripada dokumen ini.', json: true, temperature: 0,
+  const hasil = await aiJana({ system, message: 'Kenal pasti hari kelepasan am (cuti umum) sahaja daripada dokumen ini.', json: true, temperature: 0,
     parts: [{ inlineData: { mimeType: mime, data: b64 } }], timeoutMs: 90000, thinkingLevel: 'LOW' });
   return hasil && typeof hasil === 'object' ? hasil : {};
 }
@@ -3621,14 +3626,18 @@ const server = http.createServer(async (req, res) => {
         }
         senarai.sort((x, y) => x.tarikh.localeCompare(y.tarikh));
         const amaranUmum = [];
-        if (!senarai.length) amaranUmum.push('Tiada tarikh cuti dijumpai dalam dokumen. Pastikan dokumen ialah senarai cuti umum yang jelas.');
+        if (!senarai.length) amaranUmum.push('Tiada cuti umum dijumpai dalam dokumen ini.');
         const tahun = Number.isInteger(hasil.tahun) ? hasil.tahun : null;
         if (tahun && senarai.some(c => !c.tarikh.startsWith(String(tahun)))) amaranUmum.push(`Ada tarikh di luar tahun ${tahun}. Sila semak.`);
         const tahunDok = tahun || (senarai[0] ? +senarai[0].tarikh.slice(0, 4) : null);
         if (senarai.some(c => c.sarawak) && !senarai.some(c => /gawai/i.test(c.nama)))
           amaranUmum.push('Hari Gawai tidak dijumpai dalam dokumen. Jika dokumen ini untuk Sarawak, sila semak.');
         await logAudit('cuti_umum', `Admin meminta AI membaca dokumen takwim "${String(b.nama_fail || 'dokumen').slice(0, 100)}" (${senarai.length} tarikh dijumpai)`);
-        sendJSON(res, 200, { tahun: tahunDok, tajuk_dokumen: String(hasil.tajuk_dokumen || '').slice(0, 200), cuti: senarai, amaran: amaranUmum });
+        // Item yang AI tolak (bukan cuti umum), untuk semakan admin
+        const diabaikan = (Array.isArray(hasil.diabaikan) ? hasil.diabaikan : []).slice(0, 100).map(d => ({
+          tarikh: /^\d{4}-\d{2}-\d{2}$/.test(String(d.tarikh || '')) ? d.tarikh : null,
+          nama: String(d.nama || '').trim().slice(0, 120), sebab: String(d.sebab || '').trim().slice(0, 150) })).filter(d => d.nama);
+        sendJSON(res, 200, { tahun: tahunDok, tajuk_dokumen: String(hasil.tajuk_dokumen || '').slice(0, 200), cuti: senarai, amaran: amaranUmum, diabaikan });
         return;
       }
       // GET /api/admin/cuti-umum?tahun=
