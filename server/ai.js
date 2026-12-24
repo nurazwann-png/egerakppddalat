@@ -95,7 +95,9 @@ async function jana({ system, message, json = false, temperature = 0.2, maxToken
   const text = cand && cand.content && Array.isArray(cand.content.parts)
     ? cand.content.parts.filter(p => p.text && !p.thought).map(p => p.text).join('').trim() : '';
   if (!text) {
-    console.error(`[vertex] tiada teks: finishReason=${cand && cand.finishReason} block=${j.promptFeedback && j.promptFeedback.blockReason}`);
+    const u = j.usageMetadata || {};
+    const ps = (cand && cand.content && cand.content.parts) || [];
+    console.error(`[vertex] tiada teks: finishReason=${cand && cand.finishReason} block=${j.promptFeedback && j.promptFeedback.blockReason} parts=${ps.length} fikirParts=${ps.filter(p => p.thought).length} prompt=${u.promptTokenCount} fikir=${u.thoughtsTokenCount} jawapan=${u.candidatesTokenCount}`);
     throw new AiError('Model AI tidak memberikan jawapan.', 502);
   }
   // Jawapan yang tidak selesai (cth. MAX_TOKENS) boleh mengandungi separuh fikiran model: jangan dipaparkan
