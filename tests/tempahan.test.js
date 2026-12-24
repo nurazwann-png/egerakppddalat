@@ -809,3 +809,62 @@ bilikTest('technical team ticks the equipment preparation checklist; applicant s
   // admin juga boleh menanda
   assert.equal((await call('POST', `/tempahan/${id}/persediaan`, { body: { item: umum, siap: true }, headers: H })).status, 200);
 });
+
+test('public holidays: admin confirms, staff without records get automatic "Cuti Umum", removal restores the office record', async () => {
+  // hari bekerja dalam julat isian automatik (minggu lepas)
+  let D = shift(today, -7);
+  while ([0, 6].includes(new Date(D + 'T00:00:00Z').getUTCDay())) D = shift(D, 1);
+  const auto = async () => (await pool.query(`SELECT tujuan, destinasi FROM movements WHERE tarikh = $1 AND submittedby = 'system' AND nama = $2`, [D, A.nama])).rows;
+  assert.ok([401, 403].includes((await call('POST', '/admin/cuti-umum', { body: { cuti: [{ tarikh: D, nama: 'X' }] } })).status), 'admin only');
+  assert.ok([401, 403].includes((await call('POST', '/admin/cuti-umum/baca', { body: {} })).status), 'reading documents is admin only');
+  assert.equal((await call('POST', '/admin/cuti-umum/baca', { body: { fail: 'eA==', mime: 'text/plain' }, headers: H })).status, 400, 'unsupported file type');
+  assert.equal((await call('POST', '/admin/cuti-umum', { body: { cuti: [{ tarikh: 'bukan-tarikh', nama: 'X' }] }, headers: H })).status, 400);
+  const s = await call('POST', '/admin/cuti-umum', { body: { cuti: [{ tarikh: D, nama: 'Cuti Ujian e-Gerak', jenis: 'gantian' }], sumber: 'Ujian' }, headers: H });
+  assert.equal(s.status, 201, JSON.stringify(s.data));
+  try {
+    assert.deepEqual(await auto(), [{ tujuan: 'Cuti Umum', destinasi: 'Cuti Ujian e-Gerak' }], 'automatic record becomes Cuti Umum');
+    const awam = (await call('GET', `/cuti-umum?from=${D}&to=${D}`)).data;
+    assert.deepEqual(awam, [{ tarikh: D, nama: 'Cuti Ujian e-Gerak', jenis: 'gantian' }]);
+    // pegawai yang merekod pergerakan sendiri pada hari cuti: rekod auto diganti, bukan berganda
+    const own = await call('POST', '/movements', { body: { id: 'ujian-cuti-a-' + D, nama: A.nama, tarikh: D, destinasi: 'SK Ujian', tujuan: 'Lawatan', nota: '', masa: '', submittedBy: A.email, sektor: 'SPr' } });
+    assert.equal(own.status, 201);
+    assert.equal((await auto()).length, 0);
+    await pool.query('DELETE FROM movements WHERE id = $1', ['ujian-cuti-a-' + D]);
+  } finally {
+    const list = (await call('GET', `/admin/cuti-umum?tahun=${D.slice(0, 4)}`, { headers: H })).data;
+    const c = list.find(x => x.tarikh === D);
+    if (c) assert.equal((await call('DELETE', `/admin/cuti-umum/${c.id}`, { headers: H })).status, 200);
+  }
+  assert.deepEqual(await auto(), [{ tujuan: 'Berada di Pejabat', destinasi: 'PPD Dalat' }], 'office record restored');
+});
+
+test('public holidays never touch existing records: staff entries, e-Tempahan records and unmarked "Cuti Umum" stay as they are', async () => {
+  let D = shift(today, -8);
+  while ([0, 6].includes(new Date(D + 'T00:00:00Z').getUTCDay())) D = shift(D, -1);
+  const now = new Date().toISOString();
+  const lindung = [
+    // rekod staf sendiri bertujuan "Cuti Umum"
+    ['ujian-lindung-staf-' + D, B.nama, 'Kampung', 'Cuti Umum', 'cuti sendiri', B.email, null],
+    // rekod sistem "Cuti Umum" tanpa penanda (cth. dimasukkan cara lain)
+    ['ujian-lindung-sys-' + D, 'UJIAN LINDUNG SISTEM', 'PPD Dalat', 'Cuti Umum', '', 'system', null],
+    // rekod janaan e-Tempahan
+    ['ujian-lindung-tp-' + D, C.nama, 'PPD Dalat – Bilik', 'Tugas Rasmi Lain', 'Pasukan Teknikal: X', C.email, 'ujian-tp-lindung'],
+  ];
+  for (const [id, nama, dest, tujuan, nota, oleh, tp] of lindung) {
+    await pool.query(`INSERT INTO movements (id, nama, tarikh, destinasi, tujuan, nota, masa, submittedby, sektor, created_at, tempahan_id)
+                      VALUES ($1,$2,$3,$4,$5,$6,'',$7,'SPr',$8,$9)`, [id, nama, D, dest, tujuan, nota, oleh, now, tp]);
+  }
+  const gambar = async () => (await pool.query(`SELECT id, destinasi, tujuan, nota, submittedby FROM movements WHERE id = ANY($1) ORDER BY id`, [lindung.map(x => x[0])])).rows;
+  const sebelum = await gambar();
+  try {
+    const s = await call('POST', '/admin/cuti-umum', { body: { cuti: [{ tarikh: D, nama: 'Cuti Lindung Ujian', jenis: 'gantian' }] }, headers: H });
+    assert.equal(s.status, 201);
+    assert.deepEqual(await gambar(), sebelum, 'unchanged after confirming the holiday');
+    const c = (await call('GET', `/admin/cuti-umum?tahun=${D.slice(0, 4)}`, { headers: H })).data.find(x => x.tarikh === D);
+    assert.equal((await call('DELETE', `/admin/cuti-umum/${c.id}`, { headers: H })).status, 200);
+    assert.deepEqual(await gambar(), sebelum, 'unchanged after removing the holiday');
+  } finally {
+    await pool.query('DELETE FROM movements WHERE id = ANY($1)', [lindung.map(x => x[0])]);
+    await pool.query(`DELETE FROM cuti_umum WHERE tarikh = $1`, [D]);
+  }
+});

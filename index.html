@@ -2553,6 +2553,30 @@
       cursor: pointer; transition: all 0.18s;
       margin-bottom: -2px; border-bottom: 2px solid transparent;
     }
+    .cu-card { padding:1.25rem 1.5rem; margin-bottom:1rem; }
+    .cu-head { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:6px; }
+    .cu-upload { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:10px 0; }
+    .cu-upload-btn { display:inline-flex; align-items:center; gap:8px; padding:10px 16px; border-radius:10px; background:#1d4ed8; color:#fff; font-weight:600; font-size:0.85rem; cursor:pointer; }
+    .cu-upload-btn.sibuk { opacity:0.6; pointer-events:none; }
+    .cu-upload-status { font-size:0.8rem; color:var(--text-muted); }
+    .cu-draf { border:1px solid #93c5fd; background:rgba(29,78,216,0.04); border-radius:12px; padding:12px; margin:10px 0 14px; }
+    .cu-draf-head { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; font-weight:700; font-size:0.88rem; margin-bottom:8px; }
+    .cu-amaran { margin:6px 0; padding:8px 10px; border-radius:8px; background:#fffbeb; border:1px solid #fcd34d; color:#92400e; font-size:0.8rem; }
+    .cu-table { width:100%; border-collapse:collapse; font-size:0.82rem; }
+    .cu-table th { text-align:left; font-size:0.72rem; color:var(--text-muted); font-weight:700; padding:6px 6px; border-bottom:1px solid var(--border-color); }
+    .cu-table td { padding:6px; border-bottom:1px solid var(--border-color); vertical-align:top; }
+    .cu-table tr.cu-off td { opacity:0.45; }
+    .cu-table input[type=date], .cu-table input[type=text], .cu-table select { width:100%; padding:5px 8px !important; font-size:0.8rem; }
+    .cu-warn { display:block; margin-top:3px; font-size:0.72rem; color:#b45309; }
+    .cu-sarawak { font-size:0.72rem; font-weight:700; padding:2px 8px; border-radius:50px; white-space:nowrap; }
+    .cu-sarawak.ya { background:#dcfce7; color:#166534; } .cu-sarawak.tidak { background:#fee2e2; color:#b91c1c; } .cu-sarawak.tidak-pasti { background:#fef3c7; color:#92400e; }
+    .cu-draf-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:10px; flex-wrap:wrap; }
+    .cu-subtitle { font-weight:700; font-size:0.85rem; margin:12px 0 6px; }
+    .cu-jenis { font-size:0.72rem; font-weight:600; padding:2px 8px; border-radius:50px; background:#e0e7ff; color:#3730a3; }
+    .cu-manual { margin-top:12px; font-size:0.85rem; }
+    .cu-manual summary { cursor:pointer; font-weight:600; color:#1d4ed8; }
+    .cu-scroll { overflow-x:auto; }
+    .calendar-day.cal-cuti { color:#b91c1c; background:rgba(220,38,38,0.08); font-weight:700; }
     .admin-tab-btn:hover { color: var(--primary-blue); background: #f0f4ff; }
     .admin-tab-btn.active { color: var(--primary-blue); border-bottom-color: var(--primary-blue); background: transparent; }
     /* Satu baris tab yang boleh ditatal ke tepi (tidak berlapis-lapis di telefon) */
@@ -3274,6 +3298,36 @@
 
         <!-- ===== TAB: KALENDAR ADMIN ===== -->
         <div class="admin-tab-content" id="admin-tab-kalend" style="display:none;">
+          <div class="insights-card cu-card">
+            <div class="cu-head">
+              <div class="insights-title" style="margin:0;"><i class="fa-solid fa-umbrella-beach"></i> Takwim Cuti Umum</div>
+              <label for="cu-tahun" class="tp-sr">Tahun</label>
+              <select id="cu-tahun" class="form-select tp-input-sm" onchange="cuLoad()"></select>
+            </div>
+            <p class="tp-hint">Muat naik dokumen rasmi senarai cuti umum <strong>Persekutuan</strong> atau <strong>Negeri Sarawak</strong> (PDF atau gambar). AI (Gemini) membaca dokumen dan mencadangkan senarai cuti; anda <strong>mesti menyemak dan mengesahkan</strong> sebelum ia digunakan. Pada hari cuti umum yang disahkan, semua pegawai tanpa rekod diletakkan <strong>"Cuti Umum"</strong> secara automatik (menggantikan "Berada di Pejabat").</p>
+            <div class="cu-upload">
+              <label for="cu-fail" class="cu-upload-btn"><i class="fa-solid fa-file-arrow-up"></i> Pilih dokumen takwim</label>
+              <input type="file" id="cu-fail" accept="application/pdf,image/png,image/jpeg,image/webp" onchange="cuBaca(this)" hidden>
+              <span id="cu-upload-status" class="cu-upload-status">PDF, PNG, JPG atau WEBP · maksimum 10 MB</span>
+            </div>
+            <div id="cu-draf"></div>
+            <div class="cu-subtitle">Cuti umum disahkan</div>
+            <div id="cu-senarai"></div>
+            <details class="cu-manual">
+              <summary><i class="fa-solid fa-plus"></i> Tambah cuti secara manual (cth. cuti peristiwa)</summary>
+              <form class="tp-pt-form" style="margin-top:8px;" onsubmit="cuTambahManual(event)">
+                <label for="cu-m-tarikh" class="tp-sr">Tarikh</label>
+                <input type="date" id="cu-m-tarikh" class="form-input" style="flex:0 1 170px;" required>
+                <label for="cu-m-nama" class="tp-sr">Nama cuti</label>
+                <input id="cu-m-nama" class="form-input" style="flex:1 1 200px;" maxlength="120" required placeholder="Nama cuti, cth. Cuti Peristiwa">
+                <label for="cu-m-jenis" class="tp-sr">Jenis</label>
+                <select id="cu-m-jenis" class="form-select" style="flex:0 1 160px;">
+                  <option value="persekutuan">Persekutuan</option><option value="negeri">Negeri Sarawak</option><option value="gantian">Ganti / peristiwa</option>
+                </select>
+                <button type="submit" class="submit-btn" style="margin-top:0;width:auto;padding:10px 18px;"><i class="fa-solid fa-check"></i> Sahkan &amp; simpan</button>
+              </form>
+            </details>
+          </div>
           <div id="admin-calendar-section"></div>
         </div>
 
@@ -5276,6 +5330,17 @@
 
     // Fetches the shared record list from the local backend. Every device
     // pointed at the same backend sees the same data this way.
+    // Takwim cuti umum disahkan: { 'YYYY-MM-DD': 'Nama cuti' } untuk kalendar dan isian paparan
+    window.cutiUmumMap = {};
+    async function loadCutiUmum() {
+      try {
+        const res = await fetch(`${API_BASE}/cuti-umum`);
+        const list = res.ok ? await res.json() : [];
+        window.cutiUmumMap = Object.fromEntries(list.map(c => [c.tarikh, c.nama]));
+      } catch (e) {}
+    }
+    loadCutiUmum();
+
     async function loadMovementsFromServer(silent) {
       if (DEMO_MODE) {
         // In demo mode data is already loaded; just return success
@@ -6436,6 +6501,125 @@
       if (tab === 'jana') janaUpdateCount();
       if (tab === 'pemakluman') renderAdminNotices();
       if (tab === 'tempahan') tpAdminLoad();
+      if (tab === 'kalend') cuLoad();
+    }
+
+    // ===== Takwim Cuti Umum (admin): baca dokumen dengan AI, semak, sahkan =====
+    const CU_JENIS = { persekutuan: 'Persekutuan', negeri: 'Negeri Sarawak', gantian: 'Ganti / peristiwa' };
+    const CU_HARI = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
+    const cuHari = ds => CU_HARI[new Date(ds + 'T00:00:00Z').getUTCDay()] || '';
+    const cuTarikh = ds => `${ds.slice(8, 10)}/${ds.slice(5, 7)}/${ds.slice(0, 4)}`;
+    let cuDraf = null;
+    async function cuApi(path, opts = {}) {
+      const res = await fetch(`${API_BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminToken, ...(opts.headers || {}) } });
+      let data = {}; try { data = await res.json(); } catch (e) {}
+      return { ok: res.ok, status: res.status, data };
+    }
+    async function cuLoad() {
+      const sel = document.getElementById('cu-tahun');
+      if (!sel) return;
+      if (!sel.options.length) {
+        const y = new Date(Date.now() + 8 * 3600000).getUTCFullYear();
+        sel.innerHTML = [y - 1, y, y + 1, y + 2].map(t => `<option value="${t}" ${t === y ? 'selected' : ''}>${t}</option>`).join('');
+      }
+      const r = await cuApi(`/admin/cuti-umum?tahun=${sel.value}`);
+      const list = r.ok ? r.data : [];
+      const box = document.getElementById('cu-senarai');
+      box.innerHTML = list.length ? `<div class="cu-scroll"><table class="cu-table"><thead><tr><th>Tarikh</th><th>Hari</th><th>Cuti</th><th>Jenis</th><th>Sumber</th><th></th></tr></thead><tbody>
+        ${list.map(c => `<tr><td style="white-space:nowrap;font-weight:600;">${cuTarikh(c.tarikh)}</td><td>${cuHari(c.tarikh)}</td><td>${escapeHtml(c.nama)}</td>
+          <td><span class="cu-jenis">${CU_JENIS[c.jenis] || escapeHtml(c.jenis)}</span></td><td style="color:var(--text-muted);font-size:0.75rem;">${escapeHtml(c.sumber || '')}</td>
+          <td><button type="button" class="staff-action-btn staff-action-off" onclick="cuBuang('${escapeHtml(c.id)}','${escapeHtml(c.nama).replace(/'/g, '')}')"><i class="fa-solid fa-trash-can"></i> Buang</button></td></tr>`).join('')}
+        </tbody></table></div>` : `<div class="tp-empty">Tiada cuti umum disahkan bagi tahun ${sel.value}. Muat naik dokumen takwim untuk bermula.</div>`;
+    }
+    function cuBacaFail(file) {
+      return new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(String(fr.result).split(',')[1] || '');
+        fr.onerror = () => reject(fr.error);
+        fr.readAsDataURL(file);
+      });
+    }
+    async function cuBaca(input) {
+      const file = input.files && input.files[0];
+      input.value = '';
+      if (!file) return;
+      if (file.size > 10 * 1024 * 1024) { showToast('Fail terlalu besar (maksimum 10 MB).', 'error'); return; }
+      const btn = document.querySelector('.cu-upload-btn');
+      const st = document.getElementById('cu-upload-status');
+      btn.classList.add('sibuk');
+      st.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> AI sedang membaca <strong>${escapeHtml(file.name)}</strong>… (boleh mengambil masa hingga satu minit)`;
+      try {
+        const fail = await cuBacaFail(file);
+        const r = await cuApi('/admin/cuti-umum/baca', { method: 'POST', body: JSON.stringify({ fail, mime: file.type, nama_fail: file.name }) });
+        if (!r.ok) { showToast(r.data.error || 'Dokumen tidak dapat dibaca.', 'error'); st.textContent = 'PDF, PNG, JPG atau WEBP · maksimum 10 MB'; return; }
+        cuDraf = { ...r.data, sumber: file.name };
+        st.innerHTML = `<i class="fa-solid fa-circle-check" style="color:#16a34a;"></i> ${escapeHtml(file.name)}: ${r.data.cuti.length} tarikh dijumpai. Sila semak di bawah.`;
+        cuRenderDraf();
+      } catch (e) {
+        showToast('Dokumen tidak dapat dibaca.', 'error');
+      } finally {
+        btn.classList.remove('sibuk');
+      }
+    }
+    function cuRenderDraf() {
+      const box = document.getElementById('cu-draf');
+      if (!cuDraf) { box.innerHTML = ''; return; }
+      const n = cuDraf.cuti.filter(c => c.pilih).length;
+      const sarawak = c => c.sarawak === true ? '<span class="cu-sarawak ya">Ya</span>' : c.sarawak === false ? '<span class="cu-sarawak tidak">Tidak</span>' : '<span class="cu-sarawak tidak-pasti">Tidak dinyatakan</span>';
+      box.innerHTML = `<div class="cu-draf">
+        <div class="cu-draf-head"><span><i class="fa-solid fa-wand-magic-sparkles"></i> Draf daripada AI${cuDraf.tajuk_dokumen ? `: ${escapeHtml(cuDraf.tajuk_dokumen)}` : ''}${cuDraf.tahun ? ` (${cuDraf.tahun})` : ''}</span>
+          <span style="font-weight:600;color:var(--text-muted);font-size:0.78rem;">Semak setiap baris dengan dokumen asal. Nyahtanda yang tidak terpakai di Sarawak.</span></div>
+        ${(cuDraf.amaran || []).map(a => `<div class="cu-amaran"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(a)}</div>`).join('')}
+        <div class="cu-scroll"><table class="cu-table"><thead><tr><th style="width:28px;"></th><th style="width:150px;">Tarikh</th><th style="width:70px;">Hari</th><th>Nama cuti</th><th style="width:150px;">Jenis</th><th style="width:110px;">Sarawak?</th><th style="width:50px;">Hlm.</th></tr></thead><tbody>
+        ${cuDraf.cuti.map((c, i) => `<tr class="${c.pilih ? '' : 'cu-off'}">
+          <td><input type="checkbox" aria-label="Pilih ${escapeHtml(c.nama)}" ${c.pilih ? 'checked' : ''} onchange="cuDraf.cuti[${i}].pilih=this.checked;cuRenderDraf()"></td>
+          <td><input type="date" value="${c.tarikh}" aria-label="Tarikh" onchange="cuDraf.cuti[${i}].tarikh=this.value;cuRenderDraf()"></td>
+          <td>${cuHari(c.tarikh)}</td>
+          <td><input type="text" value="${escapeHtml(c.nama)}" maxlength="120" aria-label="Nama cuti" oninput="cuDraf.cuti[${i}].nama=this.value">
+            ${c.catatan ? `<span class="cu-warn" style="color:var(--text-muted);"><i class="fa-solid fa-circle-info"></i> ${escapeHtml(c.catatan)}</span>` : ''}
+            ${(c.amaran || []).map(a => `<span class="cu-warn"><i class="fa-solid fa-triangle-exclamation"></i> ${escapeHtml(a)}</span>`).join('')}</td>
+          <td><select aria-label="Jenis" onchange="cuDraf.cuti[${i}].jenis=this.value">${Object.entries(CU_JENIS).map(([k, v]) => `<option value="${k}" ${c.jenis === k ? 'selected' : ''}>${v}</option>`).join('')}</select></td>
+          <td>${sarawak(c)}</td><td>${c.halaman || '-'}</td></tr>`).join('')}
+        </tbody></table></div>
+        <div class="cu-draf-actions">
+          <button type="button" class="tp-btn tp-btn-outline" onclick="cuDraf=null;cuRenderDraf();document.getElementById('cu-upload-status').textContent='PDF, PNG, JPG atau WEBP · maksimum 10 MB'">Batal</button>
+          <button type="button" class="submit-btn" style="margin-top:0;width:auto;padding:10px 18px;" ${n ? '' : 'disabled'} onclick="cuSahkan(this)"><i class="fa-solid fa-check-double"></i> Sahkan &amp; simpan ${n} cuti</button>
+        </div></div>`;
+    }
+    async function cuSahkan(btn) {
+      const pilih = cuDraf.cuti.filter(c => c.pilih).map(c => ({ tarikh: c.tarikh, nama: c.nama.trim(), jenis: c.jenis }));
+      if (!pilih.length) return;
+      if (pilih.some(c => !c.nama || !c.tarikh)) { showToast('Setiap cuti yang dipilih mesti ada tarikh dan nama.', 'error'); return; }
+      btn.disabled = true;
+      const r = await cuApi('/admin/cuti-umum', { method: 'POST', body: JSON.stringify({ cuti: pilih, sumber: cuDraf.sumber }) });
+      btn.disabled = false;
+      if (!r.ok) { showToast(r.data.error || 'Gagal menyimpan.', 'error'); return; }
+      showToast(`${r.data.disimpan} cuti umum disahkan.${r.data.rekod_auto ? ` ${r.data.rekod_auto} rekod pegawai dikemas kini kepada Cuti Umum.` : ''}`, 'success');
+      const tahun = pilih[0].tarikh.slice(0, 4);
+      cuDraf = null; cuRenderDraf();
+      document.getElementById('cu-upload-status').textContent = 'PDF, PNG, JPG atau WEBP · maksimum 10 MB';
+      const sel = document.getElementById('cu-tahun');
+      if ([...sel.options].some(o => o.value === tahun)) sel.value = tahun;
+      await Promise.all([cuLoad(), loadCutiUmum()]);
+      refreshAdminData().catch(() => {}); // kalendar & rekod admin ikut takwim terkini
+    }
+    async function cuTambahManual(e) {
+      e.preventDefault();
+      const c = { tarikh: document.getElementById('cu-m-tarikh').value, nama: document.getElementById('cu-m-nama').value.trim(), jenis: document.getElementById('cu-m-jenis').value };
+      const r = await cuApi('/admin/cuti-umum', { method: 'POST', body: JSON.stringify({ cuti: [c], sumber: 'Manual' }) });
+      if (!r.ok) { showToast(r.data.error || 'Gagal menyimpan.', 'error'); return; }
+      showToast('Cuti umum disahkan.', 'success');
+      e.target.reset();
+      await Promise.all([cuLoad(), loadCutiUmum()]);
+      refreshAdminData().catch(() => {}); // kalendar & rekod admin ikut takwim terkini
+    }
+    async function cuBuang(id, nama) {
+      if (!confirm(`Buang "${nama}" daripada takwim cuti umum? Rekod automatik pegawai pada tarikh itu akan kembali kepada "Berada di Pejabat".`)) return;
+      const r = await cuApi(`/admin/cuti-umum/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!r.ok) { showToast(r.data.error || 'Gagal membuang.', 'error'); return; }
+      showToast('Cuti umum dibuang.', 'success');
+      await Promise.all([cuLoad(), loadCutiUmum()]);
+      refreshAdminData().catch(() => {}); // kalendar & rekod admin ikut takwim terkini
     }
 
     async function renderAdminNotices() {
@@ -7587,9 +7771,10 @@
         const isToday = ds === todayStr;
 
         const div = document.createElement('div');
-        div.className = ['calendar-day', isToday?'today':'', dayMovs.length>0?'has-movement':''].filter(Boolean).join(' ');
+        div.className = ['calendar-day', isToday?'today':'', dayMovs.length>0?'has-movement':'', cutiUmumMap[ds]?'cal-cuti':''].filter(Boolean).join(' ');
         div.style.position = 'relative';
         div.textContent = i;
+        if (cutiUmumMap[ds]) div.title = `Cuti Umum: ${cutiUmumMap[ds]}`;
 
         if (dayMovs.length > 0) {
           // Colored dots per sector present that day
@@ -7649,9 +7834,10 @@
 
       // Build pejabat entries for staff with no movement today (skip weekends)
       const _dow = new Date(dateString + 'T00:00:00Z').getUTCDay();
+      const _cuti = cutiUmumMap[dateString];
       const pejabatEntries = (_dow === 0 || _dow === 6) ? [] : allStaff
         .filter(s => !matchedNames.has((s.nama||'').toUpperCase().trim()))
-        .map(s => ({ nama: s.nama, sektor: s.sektor, destinasi: 'PPD Dalat', tujuan: 'Berada di Pejabat', masa: null, _auto: true }));
+        .map(s => ({ nama: s.nama, sektor: s.sektor, destinasi: _cuti || 'PPD Dalat', tujuan: _cuti ? 'Cuti Umum' : 'Berada di Pejabat', masa: null, _auto: true }));
 
       // Sort: actual movements first (by nama), then pejabat entries (by nama)
       const allEntries = [
@@ -8887,6 +9073,7 @@
           div.classList.add('today');
         }
 
+        if (cutiUmumMap[checkDateString]) { div.classList.add('cal-cuti'); div.title = `Cuti Umum: ${cutiUmumMap[checkDateString]}`; }
         const dayMovements = allMovementRecords.filter(r => r.tarikh === checkDateString);
         if (dayMovements.length > 0) {
           div.classList.add('has-movement');
@@ -8992,7 +9179,9 @@
         li.className = 'day-event-item day-auto-group';
         li.innerHTML = `
           <button type="button" class="day-auto-head" aria-expanded="false">
-            <span><i class="fa-solid fa-building" style="margin-right:6px;color:#16a34a;"></i>${t('cal.autoGroup').replace('{n}', autos.length)}</span>
+            <span>${autos.every(r => r.tujuan === 'Cuti Umum')
+              ? `<i class="fa-solid fa-umbrella-beach" style="margin-right:6px;color:#dc2626;"></i>Cuti Umum${autos[0].destinasi && autos[0].destinasi !== 'PPD Dalat' ? `: ${escapeHtml(autos[0].destinasi)}` : ''} · ${autos.length} pegawai`
+              : `<i class="fa-solid fa-building" style="margin-right:6px;color:#16a34a;"></i>${t('cal.autoGroup').replace('{n}', autos.length)}`}</span>
             <span class="day-auto-toggle">${t('cal.autoShow')} <i class="fa-solid fa-chevron-down"></i></span>
           </button>
           <ul class="day-auto-list" hidden>
@@ -9036,9 +9225,10 @@
       } catch(e) {}
 
       const _dowUser = new Date(dateString + 'T00:00:00Z').getUTCDay();
+      const _cutiU = cutiUmumMap[dateString];
       const pejabatEntries = (_dowUser === 0 || _dowUser === 6) ? [] : allStaff
         .filter(s => !matchedNames.has((s.nama||'').toUpperCase().trim()))
-        .map(s => ({ nama: s.nama, sektor: s.sektor, destinasi: 'PPD Dalat', tujuan: 'Berada di Pejabat', masa: null, _auto: true }));
+        .map(s => ({ nama: s.nama, sektor: s.sektor, destinasi: _cutiU || 'PPD Dalat', tujuan: _cutiU ? 'Cuti Umum' : 'Berada di Pejabat', masa: null, _auto: true }));
 
       const allEntries = [
         ...matched.sort((a,b)=>(a.nama||'').localeCompare(b.nama||'')),

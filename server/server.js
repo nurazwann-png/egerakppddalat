@@ -440,6 +440,10 @@ async function initDb() {
   await pool.query(`CREATE TABLE IF NOT EXISTS peralatan (
     id TEXT PRIMARY KEY, nama TEXT NOT NULL, aset_id TEXT, susunan INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)`);
   await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS uq_peralatan_nama ON peralatan (COALESCE(aset_id, ''), LOWER(nama))`);
+  // Takwim cuti umum (persekutuan & Negeri Sarawak) yang disahkan admin; satu entri bagi setiap tarikh
+  await pool.query(`CREATE TABLE IF NOT EXISTS cuti_umum (
+    id TEXT PRIMARY KEY, tarikh TEXT NOT NULL UNIQUE, nama TEXT NOT NULL, jenis TEXT NOT NULL,
+    sumber TEXT, disahkan_oleh TEXT, created_at TEXT NOT NULL)`);
   // Bilangan unit (NULL = tidak dihadkan / tidak dijejak)
   await pool.query(`ALTER TABLE peralatan ADD COLUMN IF NOT EXISTS kuantiti INTEGER`);
   // Senarai semak persediaan Pasukan Teknikal: { "<peralatan>": { at, oleh } }
@@ -1438,6 +1442,22 @@ function masaOverlaps(a, b) {
 // semasa. Rekod auto (submittedby = 'system') diganti apabila staf merekod
 // pergerakan sebenar, dan diisi semula jika rekod sebenar dipadam/dialih.
 const PEJABAT = 'Berada di Pejabat';
+const CUTI_UMUM = 'Cuti Umum';
+// Penanda rekod "Cuti Umum" yang dijana sistem. Hanya rekod sistem "Berada di Pejabat" dan rekod
+// "Cuti Umum" bertanda ini boleh dipadam/diganti secara automatik; rekod lain (termasuk "Cuti Umum"
+// yang diisi staf atau dimasukkan cara lain) tidak sekali-kali disentuh.
+const CUTI_NOTA = 'Cuti umum (dijana sistem)';
+// Syarat SQL (pemalar tetap, tiada input pengguna) bagi rekod automatik yang boleh diganti; alias jadual pilihan
+const AUTO_SQL = (a = '') => `(${a}submittedby = 'system' AND (${a}tujuan = '${PEJABAT}' OR (${a}tujuan = '${CUTI_UMUM}' AND ${a}nota = '${CUTI_NOTA}')))`;
+// Peta cuti umum yang disahkan: tarikh -> { nama, jenis }. Disimpan sementara (10 minit) dan dibatalkan apabila admin mengubah takwim.
+let _cutiCache = null;
+async function petaCuti() {
+  if (_cutiCache && Date.now() - _cutiCache.at < 10 * 60000) return _cutiCache.map;
+  const { rows } = await pool.query('SELECT tarikh, nama, jenis FROM cuti_umum');
+  _cutiCache = { at: Date.now(), map: new Map(rows.map(r => [r.tarikh, { nama: r.nama, jenis: r.jenis }])) };
+  return _cutiCache.map;
+}
+function batalCacheCuti() { _cutiCache = null; _lastAutoFillTo = null; }
 const AUTO_LOOKBACK_DAYS = 28;
 
 function normNama(n) { return (n || '').toUpperCase().replace(/\s+/g, ' ').trim(); }
@@ -1485,18 +1505,21 @@ async function ensureAutoFillCurrent() {
   await _autoFillRunning;
 }
 
-// NOT EXISTS dalam INSERT supaya rekod auto tidak masuk jika staf sudah ada rekod hari itu
+// NOT EXISTS dalam INSERT supaya rekod auto tidak masuk jika staf sudah ada rekod hari itu.
+// Pada hari cuti umum yang disahkan, rekod auto ialah "Cuti Umum" (destinasi = nama cuti) dan bukan "Berada di Pejabat".
 async function insertAutoPejabatIfEmpty(staff, day) {
+  const cuti = (await petaCuti()).get(day);
   const { rowCount } = await pool.query(
     `INSERT INTO movements (id, nama, tarikh, destinasi, tujuan, nota, masa, submittedby, sektor, created_at)
-     SELECT $1, $2, $3, 'PPD Dalat', $4, '', '', 'system', $5, $6
+     SELECT $1, $2, $3, $9, $4, $10, '', 'system', $5, $6
      WHERE NOT EXISTS (
        SELECT 1 FROM movements
        WHERE tarikh = $3 AND (submittedby = $7 OR UPPER(TRIM(nama)) = $8)
      )
      ON CONFLICT (id) DO NOTHING`,
-    [`auto-${normNama(staff.nama).replace(/[^A-Z0-9]/g, '_')}-${day}`, staff.nama, day, PEJABAT,
-     staff.sektor || 'SPr', new Date().toISOString(), staff.email, normNama(staff.nama)]
+    [`auto-${normNama(staff.nama).replace(/[^A-Z0-9]/g, '_')}-${day}`, staff.nama, day, cuti ? CUTI_UMUM : PEJABAT,
+     staff.sektor || 'SPr', new Date().toISOString(), staff.email, normNama(staff.nama),
+     cuti ? cuti.nama : 'PPD Dalat', cuti ? CUTI_NOTA : '']
   );
   return rowCount;
 }
@@ -1508,8 +1531,8 @@ async function removeAutoPejabat(email, nama, tarikh) {
   if (!names.length) return;
   await pool.query(
     `DELETE FROM movements
-     WHERE tarikh = $1 AND submittedby = 'system' AND tujuan = $2 AND UPPER(TRIM(nama)) = ANY($3::text[])`,
-    [tarikh, PEJABAT, names]
+     WHERE tarikh = $1 AND ${AUTO_SQL()} AND UPPER(TRIM(nama)) = ANY($2::text[])`,
+    [tarikh, names]
   );
 }
 
@@ -1630,32 +1653,90 @@ async function padamSemuaTempahanSekali() {
   console.log(`[padam-tempahan] Selesai: ${ringkas}.`);
 }
 
+// ── Tugas sekali (atas arahan pentadbir, 24 Disember 2026): 25/12/2026 Hari Krismas sebagai cuti umum ──
+// Hanya rekod automatik "Berada di Pejabat" pada tarikh itu ditukar kepada "Cuti Umum"; rekod yang diisi staf tidak disentuh.
+// Kunci dituntut secara atomik supaya berjalan sekali sahaja (jika admin membuangnya kemudian, ia tidak ditambah semula).
+const KRISMAS_2026_KEY = 'once_cuti_krismas_20261225';
+async function cutiKrismas2026Sekali() {
+  const { rowCount: dituntut } = await pool.query(
+    'INSERT INTO config (key, value) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING', [KRISMAS_2026_KEY, new Date().toISOString()]);
+  if (!dituntut) return;
+  try {
+    await pool.query(
+      `INSERT INTO cuti_umum (id, tarikh, nama, jenis, sumber, disahkan_oleh, created_at)
+       VALUES ($1, '2026-12-25', 'Hari Krismas', 'persekutuan', 'Ditetapkan atas arahan pentadbir', 'Admin', $2)
+       ON CONFLICT (tarikh) DO NOTHING`, [generateId(), new Date().toISOString()]);
+    batalCacheCuti();
+    const n = await selarasHariCuti(['2026-12-25']);
+    await logAudit('cuti_umum', `Hari Krismas (25/12/2026) ditetapkan sebagai cuti umum atas arahan pentadbir; ${n} rekod automatik staf ditukar kepada Cuti Umum`);
+    console.log(`[cuti-umum] Hari Krismas 25/12/2026 ditetapkan: ${n} rekod automatik ditukar.`);
+  } catch (err) {
+    await pool.query('DELETE FROM config WHERE key = $1', [KRISMAS_2026_KEY]).catch(() => {}); // cuba semula semasa mula
+    throw err;
+  }
+}
+
 // Buang rekod auto yang wujud bersama rekod sebenar, dan rekod auto berganda.
 // Hanya menyentuh rekod submittedby = 'system'.
 async function cleanupAutoPejabat() {
   const { rowCount: weekend } = await pool.query(
-    `DELETE FROM movements WHERE submittedby = 'system' AND tujuan = $1
-     AND EXTRACT(DOW FROM tarikh::date) IN (0, 6)`, [PEJABAT]
+    `DELETE FROM movements WHERE ${AUTO_SQL()}
+     AND EXTRACT(DOW FROM tarikh::date) IN (0, 6)`
   );
   const { rowCount: replaced } = await pool.query(
     `DELETE FROM movements a
-     WHERE a.submittedby = 'system' AND a.tujuan = $1
+     WHERE ${AUTO_SQL('a.')}
        AND EXISTS (
          SELECT 1 FROM movements b
          LEFT JOIN staff s ON s.email = b.submittedby
          WHERE b.tarikh = a.tarikh AND b.submittedby <> 'system'
            AND (UPPER(TRIM(b.nama)) = UPPER(TRIM(a.nama)) OR UPPER(TRIM(s.nama)) = UPPER(TRIM(a.nama)))
-       )`, [PEJABAT]
+       )`
   );
   const { rowCount: dupes } = await pool.query(
     `DELETE FROM movements a USING movements b
-     WHERE a.submittedby = 'system' AND b.submittedby = 'system'
-       AND a.tujuan = $1 AND b.tujuan = $1
+     WHERE ${AUTO_SQL('a.')} AND ${AUTO_SQL('b.')}
        AND a.tarikh = b.tarikh AND UPPER(TRIM(a.nama)) = UPPER(TRIM(b.nama))
-       AND a.id > b.id`, [PEJABAT]
+       AND a.id > b.id`
   );
   if (weekend || replaced || dupes)
     console.log(`[auto-pejabat] Bersihkan rekod auto: ${replaced} bertindih dengan rekod sebenar, ${dupes} berganda, ${weekend} hujung minggu.`);
+}
+
+// Selepas takwim cuti diubah: rekod auto pada tarikh terlibat dijana semula (Cuti Umum <-> Berada di Pejabat).
+// Hanya rekod sistem disentuh; tarikh di luar julat isian akan diisi apabila tiba masanya.
+async function selarasHariCuti(tarikhList) {
+  const senarai = [...new Set(tarikhList)].filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d));
+  const { from, to } = pejabatFillWindow();
+  // Hanya tarikh dalam julat isian semasa; rekod lama di luar julat tidak diubah
+  const dalam = senarai.filter(d => d >= from && d <= to);
+  if (!dalam.length) return 0;
+  await pool.query(`DELETE FROM movements WHERE tarikh = ANY($1::text[]) AND ${AUTO_SQL()}`, [dalam]);
+  const hari = dalam.filter(isWeekdayStr);
+  if (!hari.length) return 0;
+  const { rows: staffList } = await pool.query('SELECT email, nama, sektor FROM staff WHERE nyahaktif_at IS NULL');
+  let n = 0;
+  for (const d of hari) for (const st of staffList) n += await insertAutoPejabatIfEmpty(st, d);
+  return n;
+}
+
+// Baca dokumen takwim cuti umum dengan Gemini. AI hanya mencadangkan; admin mesti menyemak dan mengesahkan.
+const CUTI_JENIS = ['persekutuan', 'negeri', 'gantian'];
+const CUTI_MIME = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'];
+async function bacaDokumenCuti(b64, mime) {
+  const system = `Anda membaca dokumen rasmi senarai hari kelepasan am (cuti umum) di Malaysia, untuk pejabat di Negeri Sarawak.
+Ekstrak SETIAP cuti yang disenaraikan dalam dokumen. Pulangkan JSON SAHAJA:
+{"tahun": number|null, "tajuk_dokumen": string, "cuti": [{"tarikh": "YYYY-MM-DD", "nama": string, "jenis": "persekutuan"|"negeri"|"gantian", "sarawak": true|false|null, "halaman": number|null, "catatan": string}]}
+Peraturan:
+- Ambil maklumat HANYA daripada dokumen. Jangan tambah cuti yang tiada dalam dokumen dan jangan teka tarikh.
+- "sarawak": true jika dokumen menunjukkan cuti itu terpakai di Sarawak (lajur/tanda Sarawak, dokumen khusus Negeri Sarawak, atau dinyatakan untuk semua negeri); false jika dokumen menunjukkan ia TIDAK terpakai di Sarawak; null jika dokumen tidak menyatakan.
+- "jenis": "persekutuan" untuk cuti kebangsaan/persekutuan, "negeri" untuk cuti negeri, "gantian" untuk cuti ganti atau cuti tambahan/peristiwa.
+- Cuti berbilang hari (cth. Tahun Baharu Cina, Hari Gawai): satu entri bagi setiap tarikh.
+- Tarikh yang tertakluk kepada perubahan (cth. bergantung pada anak bulan): masukkan tarikh dalam dokumen dan nyatakan dalam "catatan".
+- "nama" dalam Bahasa Melayu seperti tertulis dalam dokumen. "halaman" ialah nombor halaman tempat tarikh itu dijumpai.`;
+  const hasil = await aiJana({ system, message: 'Ekstrak senarai cuti umum daripada dokumen ini.', json: true, temperature: 0,
+    parts: [{ inlineData: { mimeType: mime, data: b64 } }], timeoutMs: 90000, thinkingLevel: 'LOW' });
+  return hasil && typeof hasil === 'object' ? hasil : {};
 }
 
 async function autoFillPejabat() {
@@ -2015,7 +2096,8 @@ async function checkScheduledPush() {
     const nowMinutes = myt.getUTCHours() * 60 + myt.getUTCMinutes();
 
     // "Berada di Pejabat" (automatik atau manual) bukan pergerakan: tidak dinotifikasi
-    await pool.query(`UPDATE movements SET push_sent_at = $1 WHERE push_sent_at IS NULL AND tujuan = $2`, [new Date().toISOString(), PEJABAT]);
+    await pool.query(`UPDATE movements SET push_sent_at = $1 WHERE push_sent_at IS NULL AND (tujuan = $2 OR ${AUTO_SQL()})`,
+      [new Date().toISOString(), PEJABAT]);
 
     // Notifikasi hanya pada tarikh pergerakan yang direkodkan:
     // - Ada masa: 5 minit sebelum masa mula
@@ -2125,10 +2207,9 @@ function sendJSON(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-function readJsonBody(req) {
+function readJsonBody(req, MAX_BODY = 65536) {
   return new Promise((resolve, reject) => {
     let raw = '';
-    const MAX_BODY = 65536;
     req.on('data', (chunk) => {
       raw += chunk;
       if (raw.length > MAX_BODY) {
@@ -2977,6 +3058,14 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // GET /api/cuti-umum?from=&to= — takwim cuti umum yang disahkan (maklumat awam, untuk kalendar)
+    if (url.pathname === '/api/cuti-umum' && req.method === 'GET') {
+      const from = url.searchParams.get('from') || '0000-01-01', to = url.searchParams.get('to') || '9999-12-31';
+      const { rows } = await pool.query('SELECT tarikh, nama, jenis FROM cuti_umum WHERE tarikh >= $1 AND tarikh <= $2 ORDER BY tarikh', [from, to]);
+      sendJSON(res, 200, rows);
+      return;
+    }
+
     // GET /api/jawatan
     if (url.pathname === '/api/jawatan' && req.method === 'GET') {
       const { rows } = await pool.query('SELECT jawatan FROM jawatan_list ORDER BY jawatan ASC');
@@ -3159,7 +3248,9 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname.startsWith('/api/admin/')) {
-      const bodyForWrite = (req.method === 'POST' || req.method === 'PATCH') ? await readJsonBody(req) : null;
+      // Muat naik dokumen takwim dibaca selepas sesi admin disahkan (had lebih besar)
+      const muatNaik = url.pathname === '/api/admin/cuti-umum/baca';
+      const bodyForWrite = (req.method === 'POST' || req.method === 'PATCH') && !muatNaik ? await readJsonBody(req) : null;
       const token = req.headers['x-admin-token'];
 
       if (!(await isValidAdminSession(token))) {
@@ -3490,6 +3581,100 @@ const server = http.createServer(async (req, res) => {
         const { rowCount } = await pool.query('DELETE FROM ketua_jabatan WHERE LOWER(email) = $1', [em]);
         if (!rowCount) { sendJSON(res, 404, { error: 'Tiada dalam senarai.' }); return; }
         await logAudit('ketua_jabatan', `Admin membuang ${em} daripada senarai penandatangan memo e-Tempahan`);
+        sendJSON(res, 200, { ok: true });
+        return;
+      }
+
+      // ── Takwim cuti umum (admin) ──
+      // POST /api/admin/cuti-umum/baca { fail (base64), mime, nama_fail } — AI membaca dokumen; hasilnya draf untuk disemak
+      if (muatNaik && req.method === 'POST') {
+        let b;
+        try { b = await readJsonBody(req, 15 * 1024 * 1024); }
+        catch (e) { sendJSON(res, 413, { error: 'Fail terlalu besar (maksimum 10 MB).' }); return; }
+        const mime = String(b.mime || '');
+        const data = String(b.fail || '').replace(/^data:[^,]*,/, '');
+        if (!CUTI_MIME.includes(mime)) { sendJSON(res, 400, { error: 'Jenis fail tidak disokong. Gunakan PDF, PNG, JPG atau WEBP.' }); return; }
+        if (!data || data.length > 14 * 1024 * 1024) { sendJSON(res, 400, { error: 'Fail kosong atau terlalu besar (maksimum 10 MB).' }); return; }
+        let hasil;
+        try { hasil = await bacaDokumenCuti(data, mime); }
+        catch (e) {
+          console.error('[cuti-umum] bacaan AI gagal:', e.message);
+          sendJSON(res, e.status === 429 ? 429 : 502, { error: 'Dokumen tidak dapat dibaca oleh AI buat masa ini. Cuba lagi, atau tambah cuti secara manual.' });
+          return;
+        }
+        const peta = await petaCuti();
+        const senarai = [];
+        for (const c of Array.isArray(hasil.cuti) ? hasil.cuti : []) {
+          const tarikh = String(c.tarikh || '').trim();
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(tarikh) || isNaN(Date.parse(tarikh))) continue;
+          const amaran = [];
+          const dow = new Date(tarikh + 'T00:00:00Z').getUTCDay();
+          if (dow === 0) amaran.push('Jatuh pada hari Ahad: semak sama ada ada cuti ganti pada hari Isnin.');
+          else if (dow === 6) amaran.push('Jatuh pada hari Sabtu.');
+          if (c.sarawak === false) amaran.push('Dokumen menunjukkan cuti ini tidak terpakai di Sarawak.');
+          else if (c.sarawak == null) amaran.push('Dokumen tidak menyatakan sama ada terpakai di Sarawak.');
+          const ada = peta.get(tarikh);
+          if (ada) amaran.push(`Sudah ada dalam takwim: ${ada.nama}.`);
+          senarai.push({ tarikh, nama: String(c.nama || '').trim().slice(0, 120), jenis: CUTI_JENIS.includes(c.jenis) ? c.jenis : 'persekutuan',
+            sarawak: c.sarawak === true ? true : c.sarawak === false ? false : null, halaman: Number.isInteger(c.halaman) ? c.halaman : null,
+            catatan: String(c.catatan || '').trim().slice(0, 200), amaran, pilih: c.sarawak !== false });
+        }
+        senarai.sort((x, y) => x.tarikh.localeCompare(y.tarikh));
+        const amaranUmum = [];
+        if (!senarai.length) amaranUmum.push('Tiada tarikh cuti dijumpai dalam dokumen. Pastikan dokumen ialah senarai cuti umum yang jelas.');
+        const tahun = Number.isInteger(hasil.tahun) ? hasil.tahun : null;
+        if (tahun && senarai.some(c => !c.tarikh.startsWith(String(tahun)))) amaranUmum.push(`Ada tarikh di luar tahun ${tahun}. Sila semak.`);
+        const tahunDok = tahun || (senarai[0] ? +senarai[0].tarikh.slice(0, 4) : null);
+        if (senarai.some(c => c.sarawak) && !senarai.some(c => /gawai/i.test(c.nama)))
+          amaranUmum.push('Hari Gawai tidak dijumpai dalam dokumen. Jika dokumen ini untuk Sarawak, sila semak.');
+        await logAudit('cuti_umum', `Admin meminta AI membaca dokumen takwim "${String(b.nama_fail || 'dokumen').slice(0, 100)}" (${senarai.length} tarikh dijumpai)`);
+        sendJSON(res, 200, { tahun: tahunDok, tajuk_dokumen: String(hasil.tajuk_dokumen || '').slice(0, 200), cuti: senarai, amaran: amaranUmum });
+        return;
+      }
+      // GET /api/admin/cuti-umum?tahun=
+      if (url.pathname === '/api/admin/cuti-umum' && req.method === 'GET') {
+        const tahun = String(url.searchParams.get('tahun') || '');
+        const { rows } = /^\d{4}$/.test(tahun)
+          ? await pool.query('SELECT * FROM cuti_umum WHERE tarikh LIKE $1 ORDER BY tarikh', [tahun + '-%'])
+          : await pool.query('SELECT * FROM cuti_umum ORDER BY tarikh');
+        sendJSON(res, 200, rows);
+        return;
+      }
+      // POST /api/admin/cuti-umum { cuti: [{ tarikh, nama, jenis }], sumber } — admin mengesahkan dan menyimpan
+      if (url.pathname === '/api/admin/cuti-umum' && req.method === 'POST') {
+        const list = Array.isArray(bodyForWrite.cuti) ? bodyForWrite.cuti : [];
+        const sumber = String(bodyForWrite.sumber || 'Manual').trim().slice(0, 150);
+        if (!list.length || list.length > 100) { sendJSON(res, 400, { error: 'Tiada cuti untuk disimpan.' }); return; }
+        const sah = [];
+        for (const c of list) {
+          const tarikh = String(c.tarikh || '').trim(), nama = String(c.nama || '').trim().replace(/\s+/g, ' ');
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(tarikh) || isNaN(Date.parse(tarikh))) { sendJSON(res, 400, { error: `Tarikh tidak sah: ${tarikh || '(kosong)'}` }); return; }
+          if (!nama || nama.length > 120) { sendJSON(res, 400, { error: `Nama cuti diperlukan bagi ${tarikh}.` }); return; }
+          sah.push({ tarikh, nama, jenis: CUTI_JENIS.includes(c.jenis) ? c.jenis : 'persekutuan' });
+        }
+        if (new Set(sah.map(c => c.tarikh)).size !== sah.length) { sendJSON(res, 400, { error: 'Ada tarikh berulang dalam senarai.' }); return; }
+        const now = new Date().toISOString();
+        for (const c of sah) {
+          await pool.query(
+            `INSERT INTO cuti_umum (id, tarikh, nama, jenis, sumber, disahkan_oleh, created_at) VALUES ($1, $2, $3, $4, $5, 'Admin', $6)
+             ON CONFLICT (tarikh) DO UPDATE SET nama = EXCLUDED.nama, jenis = EXCLUDED.jenis, sumber = EXCLUDED.sumber,
+               disahkan_oleh = EXCLUDED.disahkan_oleh, created_at = EXCLUDED.created_at`,
+            [generateId(), c.tarikh, c.nama, c.jenis, sumber, now]);
+        }
+        batalCacheCuti();
+        const diisi = await selarasHariCuti(sah.map(c => c.tarikh));
+        await logAudit('cuti_umum', `Admin mengesahkan ${sah.length} cuti umum (${sah.map(c => c.tarikh).join(', ')}) daripada ${sumber}`);
+        sendJSON(res, 201, { ok: true, disimpan: sah.length, rekod_auto: diisi });
+        return;
+      }
+      // DELETE /api/admin/cuti-umum/:id
+      const cutiM = url.pathname.match(/^\/api\/admin\/cuti-umum\/([^/]+)$/);
+      if (cutiM && req.method === 'DELETE') {
+        const { rows } = await pool.query('DELETE FROM cuti_umum WHERE id = $1 RETURNING tarikh, nama', [decodeURIComponent(cutiM[1])]);
+        if (!rows[0]) { sendJSON(res, 404, { error: 'Cuti tidak dijumpai.' }); return; }
+        batalCacheCuti();
+        await selarasHariCuti([rows[0].tarikh]);
+        await logAudit('cuti_umum', `Admin membuang cuti umum ${rows[0].tarikh} (${rows[0].nama})`);
         sendJSON(res, 200, { ok: true });
         return;
       }
@@ -4224,6 +4409,7 @@ initDb()
         _markStartupReady();
         await ensureBilikPpd().catch(e => console.error('[tempahan] Gagal menyediakan bilik:', e.message));
         await padamSemuaTempahanSekali().catch(e => console.error('[padam-tempahan] Gagal:', e.message));
+        await cutiKrismas2026Sekali().catch(e => console.error('[cuti-umum] Tugas Hari Krismas gagal:', e.message));
         await segerakSemuaPergerakanTeknikal()
           .then(n => n && console.log(`[tp-gerak] ${n} tempahan diselaraskan dengan e-Gerak`))
           .catch(e => console.error('[tp-gerak] Gagal menyelaraskan:', e.message));
