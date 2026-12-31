@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ppd-dalat-v37';
+const CACHE_NAME = 'ppd-dalat-v38';
 
 const APP_SHELL = [
   './',

@@ -1469,7 +1469,7 @@ function tpAnalisisHtml(d, lepas, labelLepas, cta, ai) {
       nama: p.nama + (p.tugasan ? '' : ' — tiada tugasan'),
       sub: [p.sektor, p.tugasan ? `${p.ketua} ketua · ${p.ahli} ahli · ${lpNum(p.jam)} jam` : '', p.belum ? `${p.belum} belum disahkan` : ''].filter(Boolean).join(' · '),
       seg: [{ n: p.ketua, clr: '#ea580c' }, { n: p.ahli, clr: '#fdba74' }] })), 'Tiada ahli Pasukan Teknikal.');
-    const jadualTek = lpJadual(['Pegawai', 'Sektor', { t: 'Ketua', n: true }, { t: 'Ahli', n: true }, { t: 'Jumlah tugasan', n: true }, { t: 'Jam', n: true }, { t: 'Disahkan', n: true }, { t: 'Belum disahkan', n: true }, 'Purata masa sahkan'],
+    const jadualTek = lpJadual([{ t: 'Pegawai', w: 24 }, { t: 'Sektor', w: 8 }, { t: 'Ketua', n: true, w: 8 }, { t: 'Ahli', n: true, w: 8 }, { t: 'Jumlah tugasan', n: true, w: 10 }, { t: 'Jam', n: true, w: 8 }, { t: 'Disahkan', n: true, w: 9 }, { t: 'Belum disahkan', n: true, w: 10 }, { t: 'Purata masa sahkan', w: 15 }],
       t.pegawai.map(p => [p.nama, p.sektor, p.ketua, p.ahli, p.tugasan, p.jam, p.disahkan, p.belum, p.purataSahkan == null ? '-' : tpJamFmt(p.purataSahkan)]), 'Tiada ahli Pasukan Teknikal.');
     const statusL = [
       { nama: 'Dilantik & disahkan', n: t.disahkan, clr: '#16a34a' },
@@ -1512,7 +1512,7 @@ function tpAnalisisHtml(d, lepas, labelLepas, cta, ai) {
      ${d.perjalanan ? lpSek('Destinasi kenderaan & bot', lpRanking(d.destinasi.map(x => ({ nama: x.nama, n: x.n, u1: ' perjalanan' })), '#16a34a', 'Tiada destinasi.'), `${d.perjalanan} perjalanan · ${lpNum(d.penumpang)} penumpang`) : ''}
      ${d.bilik ? lpSek('Bilik: mod & peralatan diminta', bilikRingkas, `${d.bilik} tempahan bilik`) : ''}`);
 
-  const asetJadual = lpJadual(['Aset', 'Jenis', { t: 'Tempahan', n: true }, { t: 'Jam', n: true }, { t: 'Penggunaan bilik %', n: true }, { t: 'Dibatalkan', n: true }],
+  const asetJadual = lpJadual([{ t: 'Aset', w: 32 }, { t: 'Jenis', w: 16 }, { t: 'Tempahan', n: true, w: 13 }, { t: 'Jam', n: true, w: 12 }, { t: 'Penggunaan bilik %', n: true, w: 14 }, { t: 'Dibatalkan', n: true, w: 13 }],
     d.aset.map(a => [a.nama, TP_JENIS[a.jenis] ? TP_JENIS[a.jenis].label : a.jenis, a.n, a.jam, a.jenis === 'bilik' ? a.pct : 0, a.batal]), 'Tiada aset.');
 
   return `${lpRumusan('Rumusan', r)}<div class="lp-kpi">${kad}</div>${ai && ai._skrin ? lpAiBar('tp-an-body') : ''}${panelAset}${panelSiapa}${panelTek}${panelLain}
@@ -1622,7 +1622,7 @@ function tpBinaWorkbook(d, lepas, labelTempoh, labelLepas) {
   return wb;
 }
 function tpSenaraiHtml(d) {
-  return lpJadual(['Tarikh', 'Masa', 'Aset', 'Nama', 'Sektor', 'Tujuan', 'Status'],
+  return lpJadual([{ t: 'Tarikh', w: 10 }, { t: 'Masa', w: 10 }, { t: 'Aset', w: 15 }, { t: 'Nama', w: 20 }, { t: 'Sektor', w: 7 }, { t: 'Tujuan', w: 29 }, { t: 'Status', w: 9 }],
     d.senarai.slice().sort((a, b) => a.mula.localeCompare(b.mula)).map(b => [tpDate(b.mula.slice(0, 10)), `${b.mula.slice(11)}–${b.tamat.slice(11)}`, b.aset_nama, b.nama, b.sektor || '-',
       b.tujuan + (b.aset_jenis !== 'bilik' && b.destinasi ? ` (${b.destinasi})` : ''), b.status === 'dibatalkan' ? 'Dibatalkan' : (b.tamat <= tpNowDt() ? 'Selesai' : 'Aktif')]), 'Tiada tempahan.');
 }

@@ -6890,6 +6890,9 @@
       table.lp-tab .n { text-align:right; font-variant-numeric:tabular-nums; }
       table.lp-tab td.z { color:#cbd5e1; }
       table.lp-tab tr { break-inside:avoid; }
+      table.lp-tab.lp-tetap { table-layout:fixed; }
+      table.lp-tab.lp-tetap th, table.lp-tab.lp-tetap td { overflow-wrap:break-word; hyphens:auto; vertical-align:top; }
+      table.lp-tab.lp-tetap th { vertical-align:bottom; }
       table.lp-heat { border-collapse:separate; border-spacing:3px; font-size:0.66rem; width:100%; }
       table.lp-heat th { font-weight:700; color:#64748b; padding:2px 3px; text-align:center; white-space:nowrap; }
       table.lp-heat th:first-child { text-align:left; }
@@ -7247,7 +7250,10 @@
     function lpJadual(head, rows, kosong = 'Tiada data.') {
       if (!rows.length) return `<div class="lp-kosong">${escapeHtml(kosong)}</div>`;
       const h = head.map(x => typeof x === 'string' ? { t: x } : x);
-      return `<div class="lp-scroll"><table class="lp-tab"><thead><tr>${h.map(x => `<th class="${x.n ? 'n' : ''}">${escapeHtml(x.t)}</th>`).join('')}</tr></thead><tbody>
+      // w: lebar lajur (%). Jika diberi, jadual guna susun atur tetap supaya lajur teks (cth. Tujuan) tidak terhimpit
+      const tetap = h.some(x => x.w);
+      const col = tetap ? `<colgroup>${h.map(x => `<col style="width:${x.w || ''}%">`).join('')}</colgroup>` : '';
+      return `<div class="lp-scroll"><table class="lp-tab${tetap ? ' lp-tetap' : ''}">${col}<thead><tr>${h.map(x => `<th class="${x.n ? 'n' : ''}">${escapeHtml(x.t)}</th>`).join('')}</tr></thead><tbody>
         ${rows.map(r => `<tr>${r.map((v, i) => h[i] && h[i].n ? `<td class="n ${v ? '' : 'z'}">${v ? lpNum(v) : '–'}</td>` : `<td>${escapeHtml(v == null || v === '' ? '-' : String(v))}</td>`).join('')}</tr>`).join('')}
       </tbody></table></div>`;
     }
@@ -7273,7 +7279,7 @@
       const dijana = new Date().toLocaleString('ms-MY', { timeZone: 'Asia/Kuching', dateStyle: 'long', timeStyle: 'short' });
       w.document.write(`<!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><base href="${location.origin}/"><link rel="stylesheet" href="fa/css/all.min.css"><title>${escapeHtml(tajuk)}</title>
         <style>
-          @page { size:A4 portrait; margin:12mm 11mm; }
+          @page { size:A4 portrait; margin:10mm 8mm; }
           body { font-family:Arial, Helvetica, sans-serif; color:#0f172a; margin:0; font-size:13px; }
           .lp-head { display:flex; align-items:center; gap:12px; border-bottom:3px solid #003580; padding-bottom:9px; margin-bottom:12px; }
           .lp-head h1 { font-size:16px; margin:0; color:#003580; }
@@ -7282,6 +7288,11 @@
           .lp-grid { grid-template-columns:1fr 1fr; }
           ${LP_CSS}
           .lp-bar .nm { white-space:normal; overflow:visible; }
+          table.lp-tab { font-size:9px; }
+          .lp-panel { padding:12px 10px 4px; }
+          table.lp-tab th { font-size:7.5px; letter-spacing:0; text-transform:none; padding:5px 3px; line-height:1.25; }
+          table.lp-tab td { padding:4px 3px; line-height:1.3; }
+          table.lp-tab.lp-tetap th { word-break:keep-all; overflow-wrap:normal; hyphens:manual; }
           @media print { body { -webkit-print-color-adjust:exact; print-color-adjust:exact; } .lp-scroll { overflow:visible; } }
         </style></head><body>
         <div class="lp-head"><img src="images/logo-ppd.jpg" height="52" onerror="this.style.display='none'">
@@ -7346,7 +7357,9 @@
       const legend = lpLegend(AT_KUNCI.map(k => [AT_KAT[k].label, AT_KAT[k].clr]));
       const jadualBulan = lpJadual([d.unitPecahan || 'Bulan', ...AT_KUNCI.map(k => ({ t: AT_KAT[k].label, n: true }))],
         [...d.bulanan.map((m, i) => [atPecahanPenuh(d, i), ...AT_KUNCI.map(k => m[k])]), ['Jumlah', ...AT_KUNCI.map(k => d.jumlah[k])]]);
-      const jadualPeg = lpJadual(['#', 'Nama', 'Jawatan', 'Sektor', ...AT_KUNCI.map(k => ({ t: AT_KAT[k].label, n: true })), { t: 'Jumlah keluar', n: true }, atUnitSibuk(d), 'Tujuan paling kerap'],
+      // Lebar lajur (%), jumlah 100: teks (nama, jawatan, tujuan) diberi ruang lebih, nombor dikecilkan
+      const jadualPeg = lpJadual([{ t: '#', w: 3 }, { t: 'Nama', w: 15.5 }, { t: 'Jawatan', w: 12.5 }, { t: 'Sektor', w: 5.5 },
+          ...AT_KUNCI.map(k => ({ t: AT_KAT[k].label, n: true, w: 6 })), { t: 'Jumlah keluar', n: true, w: 6 }, { t: atUnitSibuk(d), w: 9.5 }, { t: 'Tujuan paling kerap', w: 18 }],
         d.pegawai.map((p, i) => [String(i + 1), p.nama, p.jawatan, p.sektor, ...AT_KUNCI.map(k => p[k]), p.jumlahKeluar, p.bulanSibuk ? atPecahanPenuh(d, p.bulanSibuk - 1) : '-', p.tujuanKerap || '-']));
       return `<div class="lp-kpi">${kpi}</div>
         <p class="lp-nota">${escapeHtml(AT_NOTA)}</p>

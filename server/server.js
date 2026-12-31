@@ -2035,32 +2035,48 @@ async function analisisTahunan(tahun, sektor, tempoh = 'tahun', tarikh = null) {
   const indeksPecahan = ds => tempoh === 'tahun' ? Number(String(ds).slice(5, 7)) - 1 : hariList.indexOf(String(ds));
 
   const baca = async (a, b) => (await pool.query(
-    `SELECT nama, sektor, tarikh, tujuan, destinasi, masa, submittedby = 'system' AS auto FROM movements
+    `SELECT nama, sektor, tarikh, tujuan, destinasi, masa, submittedby, submittedby = 'system' AS auto FROM movements
      WHERE tarikh >= $1 AND tarikh <= $2`, [a, b])).rows;
   const [rowsSemua, rowsLepasSemua, { rows: staf }, { rows: tahunRows }, { rows: cuti }] = await Promise.all([
     baca(J.dari, J.hingga), baca(J.dariLepas, J.hinggaLepas),
-    pool.query('SELECT nama, jawatan, sektor, nyahaktif_at FROM staff'),
+    pool.query('SELECT nama, email, jawatan, sektor, nyahaktif_at FROM staff'),
     pool.query(`SELECT DISTINCT LEFT(tarikh, 4) AS y FROM movements WHERE tarikh ~ '^[0-9]{4}-' ORDER BY 1 DESC`),
     pool.query('SELECT tarikh, nama FROM cuti_umum WHERE tarikh >= $1 AND tarikh <= $2 ORDER BY tarikh', [J.dari, J.hingga]),
   ]);
   const infoStaf = new Map(staf.map(s => [normNama(s.nama), s]));
+  // Padankan setiap rekod dengan pegawai dalam jadual staf: nama tepat → emel penghantar → nama ringkas
+  // yang unik (cth. rekod lama "CHRISTINA PHOA" ↔ staf "CHRISTINA PHOA LEE NA"). Elak satu pegawai dikira dua orang.
+  const stafEmel = new Map(staf.filter(s => s.email).map(s => [String(s.email).toLowerCase(), s]));
+  const cacheNama = new Map();
+  const cariStaf = r => {
+    const n = normNama(r.nama);
+    if (infoStaf.has(n)) return infoStaf.get(n);
+    const e = stafEmel.get(String(r.submittedby || '').toLowerCase());
+    if (e) return e;
+    if (!cacheNama.has(n)) {
+      const calon = n.length >= 6 ? staf.filter(s => { const k = normNama(s.nama); return k.startsWith(n + ' ') || n.startsWith(k + ' '); }) : [];
+      cacheNama.set(n, calon.length === 1 ? calon[0] : null);
+    }
+    return cacheNama.get(n);
+  };
+  for (const r of [...rowsSemua, ...rowsLepasSemua]) { const s = cariStaf(r); r._kunci = s ? normNama(s.nama) : normNama(r.nama); }
   // Sektor ikut jadual staf (sumber sah); sektor pada rekod hanya jika pegawai tiada dalam jadual staf.
   // Penapis sektor dan pecahan sektor guna nilai yang sama supaya angka konsisten.
-  const sektorEf = r => { const s = infoStaf.get(normNama(r.nama)); return (s && s.sektor) || r.sektor || ''; };
+  const sektorEf = r => { const s = infoStaf.get(r._kunci); return (s && s.sektor) || r.sektor || ''; };
   const rows = sektor ? rowsSemua.filter(r => sektorEf(r) === sektor) : rowsSemua;
   const rowsLepas = sektor ? rowsLepasSemua.filter(r => sektorEf(r) === sektor) : rowsLepasSemua;
 
   // Kiraan kategori: satu hari sekali bagi setiap pegawai & kategori; Kebenaran Keluar dikira mengikut kali (ikut masa).
   const kunciHari = r => {
     const kat = kategoriTujuan(r.tujuan);
-    return `${normNama(r.nama)}|${r.tarikh}|${kat}${kat === 'kebenaran' ? '|' + String(r.masa || '').trim() : ''}`;
+    return `${r._kunci}|${r.tarikh}|${kat}${kat === 'kebenaran' ? '|' + String(r.masa || '').trim() : ''}`;
   };
   const unik = (list, kunci) => {
     const seen = new Set();
     return list.filter(r => { const k = kunci(r); if (seen.has(k)) return false; seen.add(k); return true; });
   };
   // Aktiviti (untuk tujuan & destinasi): dua aktiviti berbeza pada hari yang sama kedua-duanya dikira; pendua tepat dibuang
-  const kunciAktiviti = r => [normNama(r.nama), r.tarikh, String(r.tujuan || '').trim().toLowerCase(),
+  const kunciAktiviti = r => [r._kunci, r.tarikh, String(r.tujuan || '').trim().toLowerCase(),
     String(r.destinasi || '').replace(/\s+/g, ' ').trim().toLowerCase(), String(r.masa || '').trim()].join('|');
   const semasa = unik(rows, kunciHari);
   const aktiviti = unik(rows, kunciAktiviti);
@@ -2099,7 +2115,7 @@ async function analisisTahunan(tahun, sektor, tempoh = 'tahun', tarikh = null) {
     jumlah[kat]++;
     bulanan[b][kat]++;
     if (r.auto) auto++;
-    const key = normNama(r.nama);
+    const key = r._kunci;
     if (!pegawai.has(key)) {
       const s = infoStaf.get(key);
       pegawai.set(key, { nama: s ? s.nama : String(r.nama || '').trim(), jawatan: s ? s.jawatan || '' : '', sektor: (s && s.sektor) || r.sektor || '',
@@ -2124,7 +2140,7 @@ async function analisisTahunan(tahun, sektor, tempoh = 'tahun', tarikh = null) {
     if (indeksPecahan(r.tarikh) < 0) continue;
     const tj = String(r.tujuan || '').trim() || '-';
     tujuan.set(tj, (tujuan.get(tj) || 0) + 1);
-    const p = pegawai.get(normNama(r.nama));
+    const p = pegawai.get(r._kunci);
     if (p) { p._tujuan = p._tujuan || new Map(); p._tujuan.set(tj, (p._tujuan.get(tj) || 0) + 1); }
     if (kat === 'luar' || kat === 'kebenaran') {
       const ds = String(r.destinasi || '').replace(/\s+/g, ' ').trim();
