@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ppd-dalat-v34';
+const CACHE_NAME = 'ppd-dalat-v36';
 
 const APP_SHELL = [
   './',
@@ -18,7 +18,7 @@ const APP_SHELL = [
 // Kod aplikasi (berubah setiap deploy): sentiasa ambil dari rangkaian dahulu
 const isAppCode = (url) => url.origin === self.location.origin
   && (url.pathname === '/' || url.pathname.endsWith('.html') || url.pathname.endsWith('.js') || url.pathname.endsWith('.json'))
-  && !url.pathname.startsWith('/xlsx/');
+  && !url.pathname.startsWith('/xlsx/') && !url.pathname.startsWith('/apexcharts/');
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

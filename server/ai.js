@@ -17,10 +17,15 @@ let _project = null;
 const dalamCloudRun = () => !!process.env.K_SERVICE;
 
 // Pembangunan tempatan sahaja; arahan tetap (tiada input pengguna)
+// Prompt dimatikan supaya gcloud gagal segera (bukan tergantung) apabila log masuk tamat tempoh.
+// Pemasa sendiri ditambah kerana pada Windows, timeout exec tidak semestinya menamatkan proses anak.
 function gcloud(args) {
   return new Promise((resolve, reject) => {
-    exec(`gcloud ${args.join(' ')}`, { timeout: 20000 },
-      (err, stdout) => (err ? reject(new AiError('Log masuk gcloud diperlukan untuk Vertex AI (jalankan: gcloud auth login).', 503)) : resolve(String(stdout).trim())));
+    const gagal = () => reject(new AiError('Log masuk gcloud pada komputer ini telah tamat tempoh. Jalankan "gcloud auth login" di terminal, kemudian cuba lagi.', 503));
+    const pemasa = setTimeout(() => { try { child.kill(); } catch { /* abai */ } gagal(); }, 20000);
+    const child = exec(`gcloud ${args.join(' ')} --quiet`, { timeout: 20000, windowsHide: true, env: { ...process.env, CLOUDSDK_CORE_DISABLE_PROMPTS: '1' } },
+      (err, stdout) => { clearTimeout(pemasa); if (err) gagal(); else resolve(String(stdout).trim()); });
+    if (child.stdin) child.stdin.end();
   });
 }
 

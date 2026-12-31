@@ -792,6 +792,99 @@
       display: flex; align-items: center; gap: 6px;
     }
     .tujuan-breakdown { display: flex; flex-direction: column; gap: 5px; }
+    /* ===== Analisis Tahunan (admin) ===== */
+    .at-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:0.5rem; }
+    .at-ctrl { display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+    .at-lbl { display:flex; align-items:center; gap:6px; font-size:0.75rem; font-weight:600; color:var(--text-muted); }
+    .at-seg { display:inline-flex; background:var(--bg-main, #f1f5f9); border:1px solid var(--border-color); border-radius:999px; padding:3px; gap:2px; }
+    .at-seg button { border:none; background:none; padding:5px 13px; border-radius:999px; font:inherit; font-size:0.76rem; font-weight:700; color:var(--text-muted); cursor:pointer; }
+    .at-seg button.on { background:#003580; color:#fff; }
+    .at-julat { display:inline-flex; align-items:center; gap:6px; flex-wrap:nowrap; }
+    .at-nav { border:1px solid var(--border-color); background:var(--bg-card); color:var(--text-main); width:32px; height:32px; border-radius:8px; cursor:pointer; }
+    .at-lbl input { padding:5px 8px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-card); color:var(--text-main); font:inherit; font-size:0.8rem; font-weight:600; }
+    .at-lbl select { padding:6px 10px; border:1px solid var(--border-color); border-radius:8px; background:var(--bg-card); color:var(--text-main); font:inherit; font-size:0.8rem; font-weight:600; }
+    .at-btn { display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:8px; border:1px solid #16a34a; background:#f0fdf4; color:#15803d; font:inherit; font-size:0.78rem; font-weight:700; cursor:pointer; }
+    .at-btn:disabled { opacity:.5; cursor:not-allowed; }
+    .at-note { font-size:0.75rem; color:var(--text-muted); margin:0 0 1rem; }
+    .at-note i { margin-right:5px; }
+    .at-empty { text-align:center; color:var(--text-muted); padding:2rem 1rem; font-size:0.85rem; }
+    .at-kpi { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:1.25rem; }
+    .at-kad { border:1px solid var(--border-color); border-left:4px solid var(--clr); border-radius:10px; padding:10px 12px; background:var(--bg-card); }
+    .at-kad .k-lbl { font-size:0.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.04em; color:var(--text-muted); display:flex; align-items:center; gap:6px; }
+    .at-kad .k-lbl i { color:var(--clr); }
+    .at-kad .k-val { font-size:1.5rem; font-weight:800; color:var(--text-main); margin-top:2px; font-variant-numeric:tabular-nums; }
+    .at-kad .k-unit { font-size:0.72rem; font-weight:600; color:var(--text-muted); margin-left:3px; }
+    .at-kad .k-delta { font-size:0.7rem; font-weight:600; color:var(--text-muted); margin-top:2px; }
+    .at-kad .k-delta.naik, .at-kad .k-delta.turun { color:var(--text-main); }
+    .at-table td.at-nama { font-weight:600; white-space:nowrap; }
+    .at-table td.at-jaw { white-space:nowrap; max-width:220px; overflow:hidden; text-overflow:ellipsis; color:var(--text-muted); }
+    .at-minitab { width:100%; border-collapse:collapse; font-size:0.72rem; background:var(--bg-card); border:1px solid var(--border-color); border-radius:8px; }
+    .at-table .at-minitab th { padding:5px 6px; font-size:0.66rem; font-weight:700; color:var(--text-muted); text-align:right; border-bottom:1px solid var(--border-color); text-transform:none; letter-spacing:0; }
+    .at-table .at-minitab th:first-child { text-align:left; color:var(--text-main); }
+    .at-table .at-minitab td { padding:4px 6px; text-align:right; border-bottom:1px solid #f1f5f9; font-variant-numeric:tabular-nums; }
+    .at-table .at-minitab td:first-child { text-align:left; }
+    .at-table .at-minitab td.zero { color:#cbd5e1; }
+    .at-sec { font-size:0.8rem; font-weight:700; color:var(--text-main); margin:1.25rem 0 0.6rem; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .at-sec .at-sub { font-weight:500; color:var(--text-muted); font-size:0.72rem; }
+    .at-chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:0.75rem; }
+    .at-chip { display:inline-flex; align-items:center; gap:6px; padding:4px 10px; border-radius:999px; border:1px solid var(--border-color); background:var(--bg-card); font:inherit; font-size:0.72rem; font-weight:600; color:var(--text-muted); cursor:pointer; }
+    .at-chip .dot { width:9px; height:9px; border-radius:50%; background:var(--clr); }
+    .at-chip.on { border-color:var(--clr); color:var(--text-main); background:color-mix(in srgb, var(--clr) 10%, var(--bg-card)); }
+    .at-chart { display:grid; grid-template-columns:repeat(12, minmax(0, 1fr)); gap:6px; align-items:end; height:220px; padding:6px 4px 0; border-bottom:1px solid var(--border-color); }
+    .at-col { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; height:100%; cursor:pointer; border-radius:6px 6px 0 0; padding:0 2px; }
+    .at-col:hover, .at-col.pilih { background:color-mix(in srgb, var(--primary-blue) 6%, transparent); }
+    .at-col .n { font-size:0.68rem; font-weight:700; color:var(--text-main); margin-bottom:3px; font-variant-numeric:tabular-nums; }
+    .at-stack { width:100%; max-width:38px; display:flex; flex-direction:column-reverse; border-radius:4px 4px 0 0; overflow:hidden; }
+    .at-stack span { display:block; width:100%; background:var(--clr); min-height:0; }
+    .at-stack span + span { border-bottom:1px solid var(--bg-card); }
+    .at-xlbl { display:grid; grid-template-columns:repeat(12, minmax(0, 1fr)); gap:6px; padding:4px 4px 0; }
+    .at-xlbl span { text-align:center; font-size:0.68rem; font-weight:600; color:var(--text-muted); }
+    .at-detail { margin-top:0.75rem; border:1px solid var(--border-color); border-radius:10px; overflow:hidden; }
+    .at-detail-h { display:flex; justify-content:space-between; align-items:center; padding:8px 12px; background:color-mix(in srgb, var(--primary-blue) 6%, var(--bg-card)); font-size:0.8rem; font-weight:700; }
+    .at-detail-h button { border:none; background:none; cursor:pointer; color:var(--text-muted); font-size:0.9rem; }
+    .at-scroll { overflow-x:auto; }
+    .at-table { width:100%; border-collapse:collapse; font-size:0.78rem; min-width:820px; }
+    .at-table th { text-align:left; padding:7px 8px; font-size:0.68rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:var(--text-muted); border-bottom:1px solid var(--border-color); white-space:nowrap; background:var(--bg-card); }
+    .at-table th.sort { cursor:pointer; user-select:none; }
+    .at-table th.sort:hover { color:var(--text-main); }
+    .at-table th.aktif { color:var(--primary-blue); }
+    .at-table td { padding:7px 8px; border-bottom:1px solid var(--border-color); color:var(--text-main); }
+    .at-table td.num, .at-table th.num { text-align:right; font-variant-numeric:tabular-nums; }
+    .at-table tr.at-row { cursor:pointer; }
+    .at-table tr.at-row:hover td { background:color-mix(in srgb, var(--primary-blue) 4%, transparent); }
+    .at-table td.zero { color:#cbd5e1; }
+    .at-table tr.at-sub > td { background:#f8fafc; padding:10px 12px; }
+    .at-cari { padding:6px 10px; border:1px solid var(--border-color); border-radius:8px; font:inherit; font-size:0.78rem; min-width:200px; background:var(--bg-card); color:var(--text-main); }
+    .at-hbar { display:flex; align-items:center; gap:8px; font-size:0.76rem; margin-bottom:7px; }
+    .at-hbar .nm { flex:0 0 64px; font-weight:600; white-space:nowrap; }
+    .at-hbar .nm small { display:block; font-weight:500; font-size:0.64rem; color:var(--text-muted); }
+    .at-hbar .tr { flex:1; height:14px; background:#f1f5f9; border-radius:4px; overflow:hidden; display:flex; }
+    .at-hbar .tr span { display:block; height:100%; background:var(--clr); }
+    .at-hbar .vl { flex:0 0 auto; min-width:38px; text-align:right; font-weight:700; font-variant-numeric:tabular-nums; }
+    button.at-hbar { width:100%; background:none; border:none; padding:3px 4px; margin:0 0 4px; border-radius:6px; cursor:pointer; font-family:inherit; font-size:0.76rem; color:inherit; text-align:left; }
+    button.at-hbar:hover { background:#f1f5f9; }
+    .jn-kad { background:var(--bg-card,#fff); border:1.5px solid var(--border-color,#e2e8f0); border-radius:14px; padding:16px 18px; margin-bottom:1rem; }
+    .jn-tajuk { display:flex; gap:12px; align-items:flex-start; margin-bottom:12px; }
+    .jn-ikon { flex:0 0 36px; height:36px; border-radius:10px; display:flex; align-items:center; justify-content:center; background:color-mix(in srgb, var(--clr) 12%, transparent); color:var(--clr); }
+    .jn-t { font-weight:700; font-size:0.92rem; color:var(--text-main); }
+    .jn-s { font-size:0.76rem; color:var(--text-muted); margin-top:2px; line-height:1.45; }
+    .jn-ctrl { display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; }
+    .jn-ctrl label { display:flex; flex-direction:column; gap:4px; font-size:0.72rem; font-weight:600; color:var(--text-muted); flex:1 1 130px; }
+    .jn-ctrl select, .jn-ctrl input { padding:7px 10px; border:1.5px solid var(--border-color,#e2e8f0); border-radius:8px; font-size:0.83rem; background:var(--bg-card,#fff); color:var(--text-main); font-family:inherit; }
+    .jn-btns { display:flex; gap:8px; margin-left:auto; }
+    .jn-ctrl label.jn-ai { flex:0 0 auto; white-space:nowrap; flex-direction:row; align-items:center; gap:6px; font-weight:600; color:#6d28d9; cursor:pointer; align-self:flex-end; padding-bottom:8px; }
+    .jn-ctrl label.jn-ai input { width:16px; height:16px; padding:0; accent-color:#7c3aed; }
+    .jn-btn { display:flex; align-items:center; gap:6px; padding:8px 14px; border-radius:8px; font-size:0.8rem; font-weight:700; cursor:pointer; border:1.5px solid; background:#fff; font-family:inherit; }
+    .jn-btn.pdf { color:#b91c1c; border-color:#fecaca; } .jn-btn.pdf:hover { background:#fef2f2; }
+    .jn-btn.xls { color:#15803d; border-color:#bbf7d0; } .jn-btn.xls:hover { background:#f0fdf4; }
+    .jn-nota { font-size:0.74rem; color:var(--text-muted); margin:0 0 1rem; } .jn-nota i { margin-right:6px; }
+    .at-dua { display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:16px; }
+    .at-bar { display:flex; align-items:center; gap:8px; font-size:0.76rem; margin-bottom:6px; }
+    .at-bar .nm { flex:0 0 42%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+    .at-bar .tr { flex:1; height:10px; background:#f1f5f9; border-radius:5px; overflow:hidden; }
+    .at-bar .tr span { display:block; height:100%; background:var(--clr); border-radius:5px; }
+    .at-bar .vl { flex:0 0 auto; min-width:34px; text-align:right; font-weight:700; font-variant-numeric:tabular-nums; }
+    @media (max-width: 640px) { .at-chart { height:170px; gap:3px; } .at-col .n { font-size:0.58rem; } .at-xlbl { gap:3px; } .at-kpi { gap:8px; } .at-kad { padding:8px 10px; } .at-kad .k-val { font-size:1.2rem; } .at-kad .k-delta { font-size:0.64rem; } }
     .tj-card {
       position: relative; overflow: hidden;
       display: flex; align-items: center; gap: 10px;
@@ -2994,61 +3087,43 @@
           <div id="admin-summary-cards" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:1rem;margin-bottom:1.5rem;"></div>
 
           <div class="insights-panel">
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1.5rem;align-items:start;">
-              <div>
-                <div class="insights-title"><i class="fa-solid fa-chart-line"></i> <span data-i18n="admin.trend.title">Trend Pergerakan — 6 Bulan Lepas</span></div>
-                <div class="tujuan-breakdown" id="admin-monthly-trend" style="margin-top:0.5rem;"></div>
-              </div>
-              <div>
-                <div class="insights-title"><i class="fa-solid fa-chart-pie"></i> <span data-i18n="admin.tujuan.chart">Jenis Pergerakan</span></div>
-                <div id="admin-tujuan-pie" style="margin-top:0.5rem;display:flex;flex-direction:column;align-items:center;"></div>
-              </div>
-            </div>
-          </div>
-
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;">
-            <div class="insights-panel" style="margin-bottom:0;">
-              <div class="insights-title"><i class="fa-solid fa-location-dot"></i> <span data-i18n="admin.top5.title">Top 5 Destinasi</span></div>
-              <div class="tujuan-breakdown" id="admin-top-destinations" style="margin-top:0.5rem;"></div>
-            </div>
-            <div class="insights-panel" style="margin-bottom:0;">
               <div class="insights-title"><i class="fa-solid fa-user-slash"></i> <span data-i18n="admin.inactive.title">Pegawai Tiada Rekod</span></div>
               <div id="admin-inactive-staff" style="margin-top:0.5rem;"></div>
-            </div>
           </div>
         </div>
 
         <!-- ===== TAB: ANALISIS ===== -->
         <div class="admin-tab-content" id="admin-tab-analisis" style="display:none;">
-          <p style="font-size:0.78rem;color:var(--text-muted);margin:0 0 0.75rem;"><i class="fa-solid fa-circle-info" style="margin-right:6px;"></i><span data-i18n="admin.stats.note">Statistik hanya mengira rekod yang diisi staf sendiri. Rekod auto "Berada di Pejabat" tidak dikira.</span></p>
-          <div class="insights-panel">
-            <div class="insights-title"><i class="fa-solid fa-chart-bar"></i> <span data-i18n="admin.sector.title">Analisis Pergerakan Mengikut Sektor</span></div>
-            <p style="font-size:0.8rem;color:var(--text-muted);margin-bottom:1rem;" data-i18n="admin.sector.hint">Klik sektor untuk tapis rekod dalam tab Rekod.</p>
-            <div class="tujuan-breakdown" id="admin-sector-breakdown"></div>
-          </div>
-
-          <div class="insights-panel">
-            <div class="insights-title"><i class="fa-solid fa-calendar-week"></i> <span data-i18n="admin.dow.title">Analisis Mengikut Hari Seminggu</span></div>
-            <div class="tujuan-breakdown" id="admin-day-of-week" style="margin-top:0.5rem;"></div>
-          </div>
-
-          <div class="insights-panel">
-            <div class="insights-title"><i class="fa-solid fa-sitemap"></i> <span data-i18n="admin.tujuanSector.title">Pecahan Tujuan Mengikut Sektor</span></div>
-            <div id="admin-tujuan-per-sektor" style="margin-top:0.5rem;display:flex;flex-direction:column;gap:1rem;"></div>
-          </div>
-
-          <div class="insights-panel">
-            <div class="insights-title"><i class="fa-solid fa-chart-column"></i> <span data-i18n="admin.userStats.title">Statistik Pergerakan Setiap Pengguna</span></div>
-            <div class="table-container">
-              <table>
-                <thead><tr>
-                  <th style="width:36px;text-align:center;">#</th><th data-i18n="col.nama">Nama Pegawai</th><th data-i18n="col.email">E-mel</th><th data-i18n="col.sektor">Sektor</th>
-                  <th data-i18n="col.jumlah">Jumlah Rekod</th><th data-i18n="col.topTujuan">Tujuan Paling Kerap</th>
-                </tr></thead>
-                <tbody id="user-stats-table-body"></tbody>
-              </table>
+          <!-- Analisis Tahunan -->
+          <div class="insights-panel at-panel" id="at-panel">
+            <div class="at-head">
+              <div class="insights-title" style="margin:0;"><i class="fa-solid fa-calendar-days"></i> Analisis Pergerakan Pegawai</div>
+              <div class="at-ctrl">
+                <div class="at-seg" role="group" aria-label="Tempoh analisis">
+                  <button type="button" data-t="minggu" onclick="atTempoh('minggu')">Minggu</button>
+                  <button type="button" data-t="bulan" onclick="atTempoh('bulan')">Bulan</button>
+                  <button type="button" data-t="tahun" class="on" onclick="atTempoh('tahun')">Tahun</button>
+                </div>
+                <span class="at-julat"><button type="button" class="at-nav" onclick="atAnjak(-1)" aria-label="Tempoh sebelumnya"><i class="fa-solid fa-chevron-left"></i></button>
+                <label class="at-lbl" id="at-w-tahun">Tahun <select id="at-tahun" onchange="atLoad()"></select></label>
+                <label class="at-lbl" id="at-w-bulan" style="display:none">Bulan <input type="month" id="at-bulan" onchange="atLoad()"></label>
+                <label class="at-lbl" id="at-w-minggu" style="display:none">Minggu <input type="date" id="at-minggu" onchange="atLoad()" title="Pilih mana-mana hari dalam minggu itu"></label>
+                <button type="button" class="at-nav" onclick="atAnjak(1)" aria-label="Tempoh seterusnya"><i class="fa-solid fa-chevron-right"></i></button></span>
+                <label class="at-lbl">Sektor
+                  <select id="at-sektor" onchange="atLoad()">
+                    <option value="">Semua sektor</option>
+                    <option value="SPr">SPr</option><option value="SPb">SPb</option><option value="SPbM">SPbM</option>
+                    <option value="SP">SP</option><option value="SPS">SPS</option><option value="SPP">SPP</option>
+                    <option value="SPsK">SPsK</option><option value="PTIS">PTIS</option>
+                  </select>
+                </label>
+                <button type="button" class="at-btn" onclick="goAdminTab('jana')" title="Muat turun analisis ini dalam bentuk PDF atau Excel"><i class="fa-solid fa-file-arrow-down"></i> Muat turun di Jana Fail</button>
+              </div>
             </div>
+            <p class="at-note"><i class="fa-solid fa-circle-info"></i> Setiap rekod dikira sebagai satu hari (Kebenaran Keluar dikira mengikut kali). Analisis ini termasuk rekod automatik "Berada di Pejabat" dan "Cuti Umum".</p>
+            <div id="at-body"><div class="at-empty">Memuatkan…</div></div>
           </div>
+
         </div>
 
         <!-- ===== TAB: REKOD ===== -->
@@ -3248,7 +3323,7 @@
               <i class="fa-solid fa-file-arrow-down" style="color:var(--primary-blue)"></i>
               Jana &amp; Muat Turun Laporan
             </h3>
-            <p style="color:var(--text-muted);font-size:0.82rem;margin-bottom:1.2rem;">Jana laporan pergerakan dalam format PDF atau Excel mengikut tempoh masa dan sektor.</p>
+            <p style="color:var(--text-muted);font-size:0.82rem;margin-bottom:1.2rem;">Jana laporan pergerakan, analisis tahunan dan analisis e-Tempahan dalam format PDF atau Excel.</p>
 
             <!-- ── PENAPIS TARIKH ── -->
             <div style="background:var(--card-bg,#fff);border:1.5px solid var(--border-color,#e2e8f0);border-radius:14px;padding:18px 20px;margin-bottom:1.2rem;">
@@ -3306,6 +3381,50 @@
                 </button>
               </div>
             </div>
+
+            <!-- ── ANALISIS TAHUNAN PERGERAKAN ── -->
+            <div class="jn-kad" id="jn-at">
+              <div class="jn-tajuk"><span class="jn-ikon" style="--clr:#1d4ed8"><i class="fa-solid fa-calendar-days"></i></span>
+                <div><div class="jn-t">Analisis Pergerakan Pegawai</div>
+                <div class="jn-s">Mingguan, bulanan atau tahunan: ringkasan, trend, sektor, jadual setiap pegawai, destinasi dan tujuan, berserta penerangan AI. Termasuk Berada di Pejabat dan Cuti Umum.</div></div></div>
+              <div class="jn-ctrl">
+                <label>Tempoh<select id="jn-at-tempoh" onchange="janaAtUi()"><option value="minggu">Minggu</option><option value="bulan">Bulan</option><option value="tahun" selected>Tahun</option></select></label>
+                <label id="jn-at-tahun-w">Tahun<select id="jn-at-tahun"></select></label>
+                <label id="jn-at-bulan-w" style="display:none">Bulan<input type="month" id="jn-at-bulan"></label>
+                <label id="jn-at-minggu-w" style="display:none">Minggu (pilih mana-mana hari)<input type="date" id="jn-at-minggu"></label>
+                <label>Sektor<select id="jn-at-sektor"><option value="">Semua sektor</option></select></label>
+                <label class="jn-ai" title="AI hanya dijana apabila anda klik PDF dengan pilihan ini ditanda"><input type="checkbox" id="jn-at-ai" checked> Sertakan analisis AI dalam PDF</label>
+                <div class="jn-btns">
+                  <button type="button" class="jn-btn pdf" onclick="janaAtPdf()"><i class="fa-solid fa-file-pdf"></i> PDF</button>
+                  <button type="button" class="jn-btn xls" onclick="janaAtExcel()"><i class="fa-solid fa-file-excel"></i> Excel</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- ── e-TEMPAHAN ── -->
+            <div class="jn-kad" id="jn-tp">
+              <div class="jn-tajuk"><span class="jn-ikon" style="--clr:#16a34a"><i class="fa-solid fa-calendar-check"></i></span>
+                <div><div class="jn-t">Analisis &amp; Senarai e-Tempahan</div>
+                <div class="jn-s">Penggunaan aset, peta waktu sibuk, trend, sektor, pengguna, pembatalan, kenderaan &amp; bot, serta senarai penuh tempahan. Dibandingkan dengan tempoh sebelumnya.</div></div></div>
+              <div class="jn-ctrl">
+                <label>Tempoh<select id="jn-tp-tempoh" onchange="janaTpUi()">
+                  <option value="bulan">Bulan</option><option value="tahun">Tahun</option><option value="julat">Dari – Hingga</option>
+                </select></label>
+                <label id="jn-tp-bulan-w">Bulan<input type="month" id="jn-tp-bulan"></label>
+                <label id="jn-tp-tahun-w" style="display:none;">Tahun<select id="jn-tp-tahun"></select></label>
+                <label id="jn-tp-dari-w" style="display:none;">Dari<input type="date" id="jn-tp-dari"></label>
+                <label id="jn-tp-hingga-w" style="display:none;">Hingga<input type="date" id="jn-tp-hingga"></label>
+                <label>Jenis aset<select id="jn-tp-jenis">
+                  <option value="">Semua</option><option value="bilik">Bilik</option><option value="kenderaan">Kenderaan</option><option value="bot">Bot</option>
+                </select></label>
+                <label class="jn-ai" title="AI hanya dijana apabila anda klik PDF dengan pilihan ini ditanda"><input type="checkbox" id="jn-tp-ai" checked> Sertakan analisis AI dalam PDF</label>
+                <div class="jn-btns">
+                  <button type="button" class="jn-btn pdf" onclick="janaTpPdf()"><i class="fa-solid fa-file-pdf"></i> PDF</button>
+                  <button type="button" class="jn-btn xls" onclick="janaTpExcel()"><i class="fa-solid fa-file-excel"></i> Excel</button>
+                </div>
+              </div>
+            </div>
+            <p class="jn-nota"><i class="fa-solid fa-circle-info"></i> PDF dibuka dalam tetingkap cetak. Pilih <strong>Save as PDF</strong> (Simpan sebagai PDF) sebagai pencetak untuk menyimpan fail.</p>
           </div>
         </div>
 
@@ -3439,7 +3558,7 @@
             <div class="tp-head-row">
               <div class="insights-title" style="margin:0;"><i class="fa-solid fa-chart-column"></i> Analisis Tempahan</div>
               <div class="tp-head-actions">
-                <button type="button" class="tp-btn tp-btn-outline" onclick="tpAdminExport()"><i class="fa-solid fa-file-excel"></i> Excel</button>
+                <button type="button" class="tp-btn tp-btn-outline" onclick="goAdminTab('jana')" title="Muat turun analisis ini dalam bentuk PDF atau Excel"><i class="fa-solid fa-file-arrow-down"></i> Muat turun di Jana Fail</button>
               </div>
             </div>
             <div class="tp-an-filter">
@@ -3468,17 +3587,7 @@
               <div id="tp-an-bilik" class="tp-an-bilik" role="group" aria-label="Penapis bilik"></div>
               <p id="tp-an-hint-bilik" class="tp-hint" style="display:none;color:#b45309;">Pilih sekurang-kurangnya satu bilik.</p>
             </div>
-            <p class="tp-hint">Kadar penggunaan dikira daripada waktu tempahan Isnin–Jumaat, 7:30 pagi–5:00 petang, dalam tempoh yang dipilih. Tempahan yang dibatalkan tidak dikira.</p>
-            <div id="tp-an-cards" class="tp-cards"></div>
-            <div class="tp-an-grid">
-              <div><div class="tp-an-title">Penggunaan setiap aset</div><div id="tp-an-aset"></div></div>
-              <div><div class="tp-an-title">Tempahan mengikut sektor</div><div id="tp-an-sektor" class="tujuan-breakdown"></div></div>
-              <div><div class="tp-an-title">Hari paling sibuk</div><div id="tp-an-hari" class="tujuan-breakdown"></div></div>
-              <div><div class="tp-an-title">Waktu mula paling kerap</div><div id="tp-an-jam" class="tujuan-breakdown"></div></div>
-              <div><div class="tp-an-title">Tujuan utama</div><div id="tp-an-tujuan" class="tujuan-breakdown"></div></div>
-              <div id="tp-an-destinasi-wrap"><div class="tp-an-title">Destinasi kenderaan &amp; bot</div><div id="tp-an-destinasi" class="tujuan-breakdown"></div></div>
-              <div id="tp-an-trend-wrap" style="display:none;"><div class="tp-an-title">Tempahan mengikut bulan</div><div id="tp-an-trend" class="tujuan-breakdown"></div></div>
-            </div>
+            <div id="tp-an-body"><div class="tp-empty">Memuatkan…</div></div>
           </div>
 
           </div>
@@ -5118,14 +5227,7 @@
       const safe = fn => { try { fn(); } catch(e) { console.warn('reRenderAll:', e); } };
       if (document.getElementById('admin-panel')?.style?.display === 'block') {
         if (typeof renderAdminSummaryCards === 'function') safe(renderAdminSummaryCards);
-        if (typeof renderMonthlyTrend === 'function') safe(renderMonthlyTrend);
-        if (typeof renderTujuanPie === 'function') safe(renderTujuanPie);
-        if (typeof renderTopDestinations === 'function') safe(renderTopDestinations);
-        if (typeof renderDayOfWeek === 'function') safe(renderDayOfWeek);
-        if (typeof renderTujuanPerSektor === 'function') safe(renderTujuanPerSektor);
         if (typeof renderStaffTable === 'function') safe(renderStaffTable);
-        if (typeof renderUserStats === 'function') safe(renderUserStats);
-        if (typeof renderSectorAnalysis === 'function') safe(renderSectorAnalysis);
         if (typeof renderAdminRecordsTable === 'function') safe(renderAdminRecordsTable);
         if (typeof renderInactiveStaff === 'function') safe(renderInactiveStaff);
         if (typeof renderAuditLog === 'function') safe(renderAuditLog);
@@ -5944,7 +6046,7 @@
       loadAdminDashboard().then(() => {
         let tab = 'ringkasan';
         try { tab = JSON.parse(sessionStorage.getItem(ADMIN_VIEW_KEY) || '{}').tab || tab; } catch (e) {}
-        if (tab === 'jana') janaUpdateCount();
+        if (tab === 'jana') { janaUpdateCount(); janaAnalisisInit(); }
       }).catch(err => console.error(err));
     }
 
@@ -6019,16 +6121,9 @@
     async function loadAdminDashboard() {
       await loadAllMovementsForAdmin();
       renderAdminSummaryCards();
-      renderMonthlyTrend();
-      renderTujuanPie();
-      renderTopDestinations();
-      renderDayOfWeek();
-      renderTujuanPerSektor();
       await Promise.all([
         renderStaffTable(),
         loadJawatanOptions('staff-jawatan').then(renderJawatanList),
-        renderUserStats(),
-        renderSectorAnalysis(),
         renderAdminRecordsTable(),
         renderInactiveStaff(),
         renderAuditLog()
@@ -6411,35 +6506,6 @@
       }
     }
 
-    // --- Statistik setiap pengguna (dikira daripada data pergerakan sedia ada) ---
-    async function renderUserStats() {
-      const tbody = document.getElementById('user-stats-table-body');
-      const data = adminStatRecords();
-
-      const byUser = {};
-      data.forEach((r) => {
-        const key = r.submittedBy || 'tidak diketahui';
-        if (!byUser[key]) byUser[key] = { nama: r.nama, email: key, sektor: r.sektor || '-', count: 0, tujuanCounts: {} };
-        byUser[key].count++;
-        byUser[key].tujuanCounts[r.tujuan] = (byUser[key].tujuanCounts[r.tujuan] || 0) + 1;
-      });
-
-      const rows = Object.values(byUser).sort((a, b) => b.count - a.count);
-
-      tbody.innerHTML = rows.map((u, i) => {
-        const topTujuan = Object.entries(u.tujuanCounts).sort((a, b) => b[1] - a[1])[0];
-        return `
-          <tr>
-            <td style="text-align:center;color:var(--text-muted);font-size:0.78rem;">${i + 1}</td>
-            <td style="font-weight:600; color:var(--text-main);">${escapeHtml(u.nama)}</td>
-            <td>${escapeHtml(u.email)}</td>
-            <td><span style="font-size:0.75rem;background:#f1f5f9;border:1px solid #e2e8f0;border-radius:4px;padding:2px 7px;color:var(--text-muted);font-weight:600;">${escapeHtml(u.sektor)}</span></td>
-            <td>${u.count}</td>
-            <td>${topTujuan ? escapeHtml(topTujuan[0]) + ` (${topTujuan[1]})` : '-'}</td>
-          </tr>
-        `;
-      }).join('') || `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">${t('empty.movData')}</td></tr>`;
-    }
 
     // --- Kad ringkasan admin ---
     function renderAdminSummaryCards() {
@@ -6512,10 +6578,873 @@
       btn.classList.add('active');
       btn.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
       saveAdminViewState({ tab });
-      if (tab === 'jana') janaUpdateCount();
+      if (tab === 'jana') { janaUpdateCount(); janaAnalisisInit(); }
       if (tab === 'pemakluman') renderAdminNotices();
       if (tab === 'tempahan') tpAdminLoad();
       if (tab === 'kalend') cuLoad();
+      if (tab === 'analisis') atLoad();
+    }
+
+    // ===== Analisis Tahunan (admin) =====
+    const AT_KAT = {
+      luar:      { label: 'Bertugas di luar',   unit: 'hari', clr: '#1d4ed8', ikon: 'fa-briefcase' },
+      kebenaran: { label: 'Kebenaran keluar',   unit: 'kali', clr: '#f59e0b', ikon: 'fa-door-open' },
+      cuti:      { label: 'Bercuti',            unit: 'hari', clr: '#ef4444', ikon: 'fa-umbrella-beach' },
+      pejabat:   { label: 'Berada di pejabat',  unit: 'hari', clr: '#10b981', ikon: 'fa-building' },
+      cutiUmum:  { label: 'Cuti umum',          unit: 'hari', clr: '#8b5cf6', ikon: 'fa-flag' },
+    };
+    const AT_KUNCI = Object.keys(AT_KAT);
+    const AT_BULAN = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
+    const AT_BULAN_PENUH = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+    const atState = { data: null, tempoh: 'tahun', tunjuk: new Set(AT_KUNCI), bulan: null, sort: 'jumlahKeluar', arah: -1, cari: '', buka: new Set(), muat: 0 };
+    // Label bergantung pada tempoh (minggu / bulan / tahun)
+    const atTajukTrend = d => d.tempoh === 'tahun' ? `Trend bulanan ${d.tahun}` : `Trend harian · ${d.label}`;
+    const atUnitSibuk = d => `${d.unitPecahan || 'Bulan'} paling sibuk`;
+    const atPecahanPenuh = (d, i) => (d.pecahanPenuh || AT_BULAN_PENUH)[i] || '';
+    const atKonteks = d => `${d.label || 'Tahun ' + d.tahun}; ${d.sektor ? 'sektor ' + d.sektor : 'semua sektor'}`;
+    function atTempoh(t) {
+      atState.tempoh = t;
+      document.querySelectorAll('.at-seg button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+      ['tahun', 'bulan', 'minggu'].forEach(k => { document.getElementById('at-w-' + k).style.display = k === t ? '' : 'none'; });
+      const kini = mytTodayStr();
+      if (t === 'bulan' && !document.getElementById('at-bulan').value) document.getElementById('at-bulan').value = kini.slice(0, 7);
+      if (t === 'minggu' && !document.getElementById('at-minggu').value) document.getElementById('at-minggu').value = kini;
+      atLoad();
+    }
+    function atAnjak(n) {
+      const t = atState.tempoh;
+      if (t === 'tahun') {
+        const sel = document.getElementById('at-tahun');
+        const v = String(Number(sel.value) + n);
+        if (![...sel.options].some(o => o.value === v)) sel.insertAdjacentHTML('beforeend', `<option value="${v}">${v}</option>`);
+        sel.value = v;
+      } else if (t === 'bulan') {
+        const el = document.getElementById('at-bulan');
+        const [y, m] = (el.value || mytTodayStr().slice(0, 7)).split('-').map(Number);
+        const dt = new Date(Date.UTC(y, m - 1 + n, 1));
+        el.value = dt.toISOString().slice(0, 7);
+      } else {
+        const el = document.getElementById('at-minggu');
+        const dt = new Date((el.value || mytTodayStr()) + 'T00:00:00Z');
+        dt.setUTCDate(dt.getUTCDate() + 7 * n);
+        el.value = dt.toISOString().slice(0, 10);
+      }
+      atLoad();
+    }
+    function atParamTempoh(t, tahun, bulan, minggu) {
+      const tarikh = t === 'bulan' ? `${bulan || mytTodayStr().slice(0, 7)}-01` : t === 'minggu' ? (minggu || mytTodayStr()) : `${tahun}-01-01`;
+      return `tempoh=${t}&tahun=${encodeURIComponent(tahun)}&tarikh=${encodeURIComponent(tarikh)}`;
+    }
+    const atNum = n => Number(n || 0).toLocaleString('ms-MY');
+
+    async function atLoad() {
+      const sel = document.getElementById('at-tahun');
+      if (!sel) return;
+      if (!sel.options.length) {
+        const y = new Date(Date.now() + 8 * 3600000).getUTCFullYear();
+        sel.innerHTML = `<option value="${y}">${y}</option>`;
+      }
+      const tahun = sel.value, sektor = document.getElementById('at-sektor').value;
+      const body = document.getElementById('at-body');
+      const id = ++atState.muat;
+      body.innerHTML = '<div class="at-empty"><i class="fa-solid fa-spinner fa-spin"></i> Memuatkan analisis…</div>';
+      try {
+        const q = atParamTempoh(atState.tempoh, tahun, document.getElementById('at-bulan').value, document.getElementById('at-minggu').value);
+        const res = await fetch(`${API_BASE}/admin/analisis-tahunan?${q}&sektor=${encodeURIComponent(sektor)}`, { headers: { 'X-Admin-Token': adminToken } });
+        if (id !== atState.muat) return; // permintaan lebih baharu sedang berjalan
+        if (!res.ok) throw new Error(res.status === 403 ? 'Sesi admin tamat. Sila log masuk semula.' : 'Gagal memuatkan analisis.');
+        const d = await res.json();
+        atState.data = d; atState.bulan = null; atState.buka.clear(); atState.ai = { _skrin: true };
+        // Senarai tahun daripada data sebenar
+        const pilihan = d.tahunAda.map(String);
+        if (sel.options.length !== pilihan.length || [...sel.options].some((o, i) => o.value !== pilihan[i])) {
+          const pilih = atState.tempoh === 'tahun' ? d.tahun : Number(sel.value || d.tahun);
+          sel.innerHTML = pilihan.map(y => `<option value="${y}" ${Number(y) === pilih ? 'selected' : ''}>${y}</option>`).join('');
+        }
+        atRender();
+      } catch (e) {
+        if (id !== atState.muat) return;
+        body.innerHTML = `<div class="at-empty">${escapeHtml(e.message || 'Gagal memuatkan analisis.')}</div>`;
+      }
+    }
+
+    function atDelta(kini, lepas, tahunLepas) {
+      if (!lepas) return `<div class="k-delta">${kini ? `Tiada data ${tahunLepas}` : '&nbsp;'}</div>`;
+      const p = Math.round(((kini - lepas) / lepas) * 100);
+      const cls = p > 0 ? 'naik' : p < 0 ? 'turun' : '';
+      return `<div class="k-delta ${cls}">${p > 0 ? '▲ +' : p < 0 ? '▼ ' : ''}${p}% berbanding ${tahunLepas} (${atNum(lepas)})</div>`;
+    }
+
+    // Ringkasan angka bagi setiap bahagian — dihantar kepada AI
+    function atAiBahagian(d) {
+      const kat = m => Object.fromEntries(AT_KUNCI.map(k => [AT_KAT[k].label, m[k]]));
+      const top = [...d.pegawai].sort((a, b) => b.jumlahKeluar - a.jumlahKeluar);
+      return [
+        { kunci: 'ringkasan', tajuk: 'Ringkasan keseluruhan', data: { tempoh: d.label, sektor: d.sektor || 'Semua sektor', jumlah: kat(d.jumlah), tempohPerbandingan: d.labelLepas, jumlahTempohPerbandingan: kat(d.jumlahLepas),
+          pegawaiAdaRekodKeluar: d.pegawaiTerlibat, jumlahPegawai: d.jumlahPegawai, nota: 'Satu rekod = satu hari; Kebenaran Keluar dikira mengikut kali' } },
+        { kunci: 'bulanan', tajuk: d.tempoh === 'tahun' ? 'Trend bulanan' : 'Trend harian', data: d.bulanan.map((m, i) => ({ [d.tempoh === 'tahun' ? 'bulan' : 'hari']: atPecahanPenuh(d, i), ...kat(m) })) },
+        { kunci: 'sektor', tajuk: 'Mengikut sektor dan hari bekerja', data: {
+          sektor: d.sektorPecahan.map(x => ({ sektor: x.sektor, pegawai: x.pegawai, jumlahKeluar: x.jumlahKeluar, ...kat(x) })),
+          hariBekerja: [1, 2, 3, 4, 5].map(h => ({ hari: AT_HARI[h], ...kat(d.hariMinggu[h]) })) } },
+        { kunci: 'pegawai', tajuk: 'Pergerakan setiap pegawai', data: {
+          sepuluhPalingKerapKeluar: top.slice(0, 10).map(p => ({ nama: p.nama, sektor: p.sektor, bertugasLuar: p.luar, kebenaranKeluar: p.kebenaran, cuti: p.cuti, jumlahKeluar: p.jumlahKeluar,
+            [d.tempoh === 'tahun' ? 'bulanPalingSibuk' : 'hariPalingSibuk']: p.bulanSibuk ? atPecahanPenuh(d, p.bulanSibuk - 1) : null, tujuanPalingKerap: p.tujuanKerap || null })),
+          pegawaiTanpaRekodKeluar: d.pegawai.filter(p => !p.jumlahKeluar).length, jumlahPegawai: d.pegawai.length } },
+        { kunci: 'destinasi', tajuk: 'Destinasi dan tujuan', data: { destinasi: d.destinasi.map(x => ({ destinasi: x.nama, n: x.n })),
+          tujuan: d.tujuan.slice(0, 12).map(x => ({ tujuan: x.nama, kategori: (AT_KAT[x.kategori] || {}).label || x.kategori, n: x.n })) } },
+      ];
+    }
+    // Had paksi yang kemas (5 sela) dengan ruang untuk label jumlah
+    function atMaksBagus(v) {
+      const kasar = (v * 1.1) / 5, p = 10 ** Math.floor(Math.log10(kasar || 1));
+      return [1, 2, 2.5, 5, 10].map(m => m * p).find(m => m >= kasar) * 5;
+    }
+    // Opsi carta bertindan mengikut kategori yang dipilih
+    function atOpsiTindan(kategori, baris, opt = {}) {
+      const ks = AT_KUNCI.filter(k => atState.tunjuk.has(k));
+      const mendatar = !!opt.mendatar;
+      return {
+        chart: { type: 'bar', height: opt.tinggi || 300, stacked: true, events: opt.klik ? { click: (e, c, cfg) => { if (cfg && cfg.dataPointIndex >= 0) { lpTutupKembang(); opt.klik(cfg.dataPointIndex); } } } : {} },
+        series: ks.map(k => ({ name: AT_KAT[k].label, data: baris.map(m => m[k] || 0) })),
+        colors: ks.map(k => AT_KAT[k].clr),
+        xaxis: { categories: kategori, labels: mendatar ? { formatter: v => atNum(Math.round(v)) } : { style: { fontSize: '11px' } },
+          min: mendatar ? 0 : undefined, tickAmount: mendatar ? 5 : undefined, max: mendatar ? atMaksBagus(Math.max(1, ...baris.map(m => ks.reduce((a, k) => a + (m[k] || 0), 0)))) : undefined },
+        yaxis: mendatar ? { labels: { maxWidth: 200, style: { fontSize: '12px', fontWeight: 600 } } } : { labels: { formatter: v => atNum(Math.round(v)) } },
+        plotOptions: { bar: { horizontal: mendatar, columnWidth: '55%', barHeight: '60%', borderRadius: 3, borderRadiusApplication: 'end', borderRadiusWhenStacked: 'last',
+          dataLabels: { total: { enabled: true, offsetX: mendatar ? 6 : 0, style: { fontSize: '11px', fontWeight: 700, color: '#0f172a' }, formatter: v => v ? atNum(v) : '' } } } },
+        legend: { show: false }, tooltip: { shared: true, intersect: false, y: { formatter: v => atNum(v) } },
+      };
+    }
+    function atRender() {
+      const d = atState.data, body = document.getElementById('at-body');
+      if (!d) return;
+      const jumlahSemua = AT_KUNCI.reduce((s, k) => s + d.jumlah[k], 0);
+      if (!jumlahSemua) {
+        body.innerHTML = `<div class="at-empty">Tiada rekod pergerakan bagi ${escapeHtml(d.label || 'tahun ' + d.tahun)}${d.sektor ? ` (sektor ${escapeHtml(d.sektor)})` : ''}.</div>`;
+        return;
+      }
+      const ai = lpAiDaftar('at-body', 'tahunan', atKonteks(d), atAiBahagian(d), atState.ai);
+      const kpi = AT_KUNCI.map(k => `<div class="at-kad" style="--clr:${AT_KAT[k].clr}">
+          <div class="k-lbl"><i class="fa-solid ${AT_KAT[k].ikon}"></i>${AT_KAT[k].label}</div>
+          <div class="k-val">${atNum(d.jumlah[k])}<span class="k-unit">${AT_KAT[k].unit}</span></div>
+          ${atDelta(d.jumlah[k], d.jumlahLepas[k], d.labelLepas || d.tahun - 1)}</div>`).join('') +
+        `<div class="at-kad" style="--clr:#0ea5e9"><div class="k-lbl"><i class="fa-solid fa-users"></i>Pegawai keluar</div>
+          <div class="k-val">${atNum(d.pegawaiTerlibat)}<span class="k-unit">/ ${atNum(d.jumlahPegawai)} pegawai</span></div>
+          <div class="k-delta">ada sekurang-kurangnya satu rekod keluar</div></div>`;
+      const seg = m => AT_KUNCI.filter(k => atState.tunjuk.has(k)).map(k => ({ n: m[k], clr: AT_KAT[k].clr }));
+      const cta = [];
+      const cBulan = lpCarta(cta, lpBarTindan(d.bulanan.map((m, i) => ({ nama: atPecahanPenuh(d, i), seg: seg(m) }))),
+        atOpsiTindan(d.pecahanLabel || AT_BULAN, d.bulanan, { tinggi: 300, klik: i => atPilihBulan(i + 1) }), 300);
+      const sek = d.sektorPecahan;
+      const tS = Math.max(160, sek.length * 42 + 50);
+      const cSektor = sek.length ? lpCarta(cta, lpBarTindan(sek.map(x => ({ nama: x.sektor, sub: `${x.pegawai} pegawai`, seg: seg(x) }))),
+        atOpsiTindan(sek.map(x => `${x.sektor} (${x.pegawai})`), sek, { mendatar: true, tinggi: tS, klik: i => { if (sek[i] && sek[i].sektor !== '-') atBukaRekodSektor(sek[i].sektor); } }), tS) : '<div class="lp-kosong">Tiada rekod.</div>';
+      const hari = [1, 2, 3, 4, 5].map(h => d.hariMinggu[h]);
+      const cHari = lpCarta(cta, lpBarTindan(hari.map((m, i) => ({ nama: AT_HARI[i + 1], seg: seg(m) }))), atOpsiTindan([1, 2, 3, 4, 5].map(h => AT_HARI[h]), hari, { tinggi: 260 }), 260);
+      const top = [...d.pegawai].filter(p => p.jumlahKeluar).sort((a, b) => b.jumlahKeluar - a.jumlahKeluar).slice(0, 10);
+      const tP = Math.max(160, top.length * 34 + 60);
+      const kLuar = ['luar', 'kebenaran', 'cuti'];
+      const opsiTop = Object.assign(atOpsiTindan(top.map(p => p.nama), top, { mendatar: true, tinggi: tP }), {
+        series: kLuar.map(k => ({ name: AT_KAT[k].label, data: top.map(p => p[k] || 0) })), colors: kLuar.map(k => AT_KAT[k].clr), legend: { show: true, position: 'top', horizontalAlign: 'left' } });
+      opsiTop.xaxis = Object.assign({}, opsiTop.xaxis, { min: 0, tickAmount: 5, max: atMaksBagus(Math.max(1, ...top.map(p => kLuar.reduce((t, k) => t + (p[k] || 0), 0)))) });
+      const cTop = top.length ? lpCarta(cta, lpBarTindan(top.map(p => ({ nama: p.nama, sub: p.sektor, seg: kLuar.map(k => ({ n: p[k], clr: AT_KAT[k].clr })) }))), opsiTop, tP) : '';
+      const chips = `<div class="at-chips">${AT_KUNCI.map(k => `<button type="button" class="at-chip ${atState.tunjuk.has(k) ? 'on' : ''}" style="--clr:${AT_KAT[k].clr}" onclick="atTogol('${k}')"><span class="dot"></span>${AT_KAT[k].label}</button>`).join('')}</div>`;
+
+      body.innerHTML = `
+        ${lpAiBar('at-body')}<div class="at-kpi">${kpi}</div>
+        ${lpAiKotak('ringkasan', ai)}
+        ${lpPanel('fa-chart-column', '#1d4ed8', atTajukTrend(d), `Pilih kategori di bawah · klik bar ${d.tempoh === 'tahun' ? 'bulan' : 'hari'} untuk senarai pegawai`,
+          `${lpAiKotak('bulanan', ai)}${chips}<div style="margin-top:34px">${cBulan}</div><div id="at-bulan-detail"></div>`)}
+        ${lpPanel('fa-sitemap', '#7c3aed', d.tempoh === 'minggu' ? 'Mengikut sektor' : 'Mengikut sektor & hari bekerja', 'Klik sektor untuk buka rekodnya dalam tab Rekod · ikut kategori yang dipilih',
+          `${lpAiKotak('sektor', ai)}${lpSek('Mengikut sektor', cSektor, 'bilangan pegawai dalam kurungan')}${d.tempoh === 'minggu' ? '' : lpSek('Mengikut hari bekerja', cHari, 'Isnin – Jumaat')}`)}
+        ${lpPanel('fa-user-clock', '#0891b2', 'Pergerakan setiap pegawai', `Klik tajuk lajur untuk susun · klik nama untuk pecahan ${d.tempoh === 'tahun' ? 'bulanan' : 'harian'}`,
+          `${lpAiKotak('pegawai', ai)}${cTop ? lpSek('10 pegawai paling kerap keluar', cTop, 'bertugas di luar, kebenaran keluar & cuti') : ''}
+          ${lpSek('Semua pegawai', `<input type="search" class="at-cari" placeholder="Cari nama, jawatan atau sektor…" value="${escapeHtml(atState.cari)}" oninput="atState.cari=this.value;atRenderJadual()">
+          <div id="at-jadual" style="margin-top:8px;"></div>`)}`)}
+        ${lpPanel('fa-location-dot', '#16a34a', 'Destinasi & tujuan', 'Bertugas di luar & kebenaran keluar',
+          `${lpAiKotak('destinasi', ai)}${lpSek('Destinasi paling kerap', lpRanking(d.destinasi.map(x => ({ nama: x.nama, n: x.n, u1: ' kali' })), AT_KAT.luar.clr, 'Tiada destinasi direkodkan.'))}
+          ${lpSek('Pecahan tujuan', lpRanking(d.tujuan.slice(0, 12).map(x => ({ nama: x.nama, sub: (AT_KAT[x.kategori] || AT_KAT.luar).label, n: x.n, u1: ' kali', clr: (AT_KAT[x.kategori] || AT_KAT.luar).clr })), '#1d4ed8', 'Tiada rekod.'))}`)}
+        ${d.cutiUmum.length ? `<div class="at-sec"><i class="fa-solid fa-flag"></i> Cuti umum dalam tempoh ini<span class="at-sub">${d.cutiUmum.length} hari</span></div>
+          <div class="at-note" style="margin:0;">${d.cutiUmum.map(c => `${c.tarikh.slice(8, 10)}/${c.tarikh.slice(5, 7)} ${escapeHtml(c.nama)}`).join(' · ')}</div>` : ''}`;
+      atRenderJadual();
+      if (atState.bulan) atRenderBulan(atState.bulan);
+      lpApexPasang(cta, 'at');
+      _lpAiKemasBar('at-body');
+    }
+
+    function atTogol(k) {
+      if (atState.tunjuk.has(k)) { if (atState.tunjuk.size > 1) atState.tunjuk.delete(k); } else atState.tunjuk.add(k);
+      atRender();
+    }
+
+    const AT_HARI = ['Ahad', 'Isnin', 'Selasa', 'Rabu', 'Khamis', 'Jumaat', 'Sabtu'];
+    function atBukaRekodSektor(sektor) {
+      const el = document.getElementById('admin-sector-filter');
+      if (el) el.value = '';
+      setAdminSectorFilter(sektor);
+    }
+
+    function atPilihBulan(b) {
+      atState.bulan = atState.bulan === b ? null : b;
+      atRenderBulan(atState.bulan);
+      const el = document.getElementById('at-bulan-detail');
+      if (atState.bulan && el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    function atRenderBulan(b) {
+      const el = document.getElementById('at-bulan-detail');
+      if (!el) return;
+      if (!b) { el.innerHTML = ''; return; }
+      const d = atState.data, i = b - 1;
+      const ks = AT_KUNCI.filter(k => atState.tunjuk.has(k));
+      const list = d.pegawai.map(p => ({ p, m: p.bulanan[i], n: ks.reduce((s, k) => s + p.bulanan[i][k], 0) }))
+        .filter(x => x.n > 0).sort((a, b2) => b2.n - a.n || a.p.nama.localeCompare(b2.p.nama));
+      el.innerHTML = `<div class="at-detail">
+        <div class="at-detail-h"><span>${atPecahanPenuh(d, i)} · ${list.length} pegawai</span><button type="button" onclick="atPilihBulan(${b})" aria-label="Tutup"><i class="fa-solid fa-xmark"></i></button></div>
+        ${list.length ? `<div class="at-scroll"><table class="at-table" style="min-width:640px;"><thead><tr><th>#</th><th>Nama</th><th>Sektor</th>
+          ${ks.map(k => `<th class="num" style="color:${AT_KAT[k].clr}">${AT_KAT[k].label}</th>`).join('')}</tr></thead><tbody>
+          ${list.map((x, n) => `<tr><td>${n + 1}</td><td class="at-nama">${escapeHtml(x.p.nama)}</td><td>${escapeHtml(x.p.sektor)}</td>
+            ${ks.map(k => `<td class="num ${x.m[k] ? '' : 'zero'}">${x.m[k] || '–'}</td>`).join('')}</tr>`).join('')}
+          </tbody></table></div>` : '<div class="at-empty">Tiada rekod bagi kategori yang dipilih.</div>'}
+      </div>`;
+    }
+
+    function atSusun(k) {
+      if (atState.sort === k) atState.arah = -atState.arah;
+      else { atState.sort = k; atState.arah = (k === 'nama' || k === 'jawatan' || k === 'sektor') ? 1 : -1; }
+      atRenderJadual();
+    }
+    function atBuka(i) {
+      if (atState.buka.has(i)) atState.buka.delete(i); else atState.buka.add(i);
+      atRenderJadual();
+    }
+    function atRenderJadual() {
+      const d = atState.data, el = document.getElementById('at-jadual');
+      if (!d || !el) return;
+      const q = atState.cari.trim().toLowerCase();
+      const indeks = d.pegawai.map((p, i) => ({ p, i }))
+        .filter(({ p }) => !q || `${p.nama} ${p.jawatan} ${p.sektor}`.toLowerCase().includes(q));
+      const k = atState.sort, a = atState.arah;
+      indeks.sort((x, y) => {
+        const vx = x.p[k] ?? '', vy = y.p[k] ?? '';
+        const c = typeof vx === 'number' ? vx - vy : String(vx).localeCompare(String(vy));
+        return c * a || x.p.nama.localeCompare(y.p.nama);
+      });
+      const th = (key, label, num, gaya = '') => `<th class="sort ${num ? 'num' : ''} ${k === key ? 'aktif' : ''}" style="${gaya}" onclick="atSusun('${key}')">${label}${k === key ? (a > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+      const sel = (v) => `<td class="num ${v ? '' : 'zero'}">${v ? atNum(v) : '–'}</td>`;
+      el.innerHTML = indeks.length ? `<div class="at-scroll"><table class="at-table"><thead><tr>
+          <th>#</th>${th('nama', 'Nama')}${th('jawatan', 'Jawatan')}${th('sektor', 'Sektor')}
+          ${AT_KUNCI.map(kk => th(kk, AT_KAT[kk].label, true, `color:${AT_KAT[kk].clr}`)).join('')}
+          ${th('jumlahKeluar', 'Jumlah keluar', true)}${th('bulanSibuk', atUnitSibuk(d), false)}${th('tujuanKerap', 'Tujuan paling kerap', false)}
+        </tr></thead><tbody>
+        ${indeks.map(({ p, i }, n) => `<tr class="at-row" onclick="atBuka(${i})">
+            <td>${n + 1}</td><td class="at-nama"><i class="fa-solid fa-chevron-${atState.buka.has(i) ? 'down' : 'right'}" style="font-size:0.6rem;color:var(--text-muted);margin-right:6px;"></i>${escapeHtml(p.nama)}</td>
+            <td class="at-jaw" title="${escapeHtml(p.jawatan || '')}">${escapeHtml(p.jawatan || '-')}</td><td>${escapeHtml(p.sektor || '-')}</td>
+            ${AT_KUNCI.map(kk => sel(p[kk])).join('')}
+            <td class="num" style="font-weight:700;">${atNum(p.jumlahKeluar)}</td>
+            <td>${p.bulanSibuk ? atPecahanPenuh(d, p.bulanSibuk - 1) : '-'}</td>
+            <td class="at-jaw" title="${escapeHtml(p.tujuanKerap || '')}">${escapeHtml(p.tujuanKerap || '-')}</td></tr>
+          ${atState.buka.has(i) ? `<tr class="at-sub"><td colspan="${AT_KUNCI.length + 7}"><div class="at-scroll"><table class="at-minitab"><thead><tr><th>${escapeHtml(p.nama)} · ${escapeHtml(d.label || String(d.tahun))}</th>${(d.pecahanLabel || AT_BULAN).map(b => `<th>${escapeHtml(b)}</th>`).join('')}<th>Jumlah</th></tr></thead><tbody>
+              ${AT_KUNCI.map(kk => `<tr><td style="color:${AT_KAT[kk].clr};font-weight:700;white-space:nowrap;">${AT_KAT[kk].label}</td>${p.bulanan.map(m => `<td class="${m[kk] ? '' : 'zero'}">${m[kk] || '–'}</td>`).join('')}<td style="font-weight:700;">${p[kk]}</td></tr>`).join('')}
+            </tbody></table></div></td></tr>` : ''}`).join('')}
+        </tbody></table></div>` : '<div class="at-empty">Tiada pegawai sepadan dengan carian.</div>';
+    }
+
+    // ===== Komponen laporan bersama (paparan dalam aplikasi + PDF) =====
+    // Gaya yang sama disuntik ke halaman dan ke tetingkap cetak PDF supaya kedua-duanya sepadan.
+    const LP_CSS = `
+      .lp-kpi { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px; margin-bottom:14px; }
+      .lp-kad { border:1px solid #e2e8f0; border-left:4px solid var(--clr, #1d4ed8); border-radius:10px; padding:9px 12px; background:#fff; break-inside:avoid; }
+      .lp-kad .l { font-size:0.68rem; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.03em; }
+      .lp-kad .v { font-size:1.35rem; font-weight:800; color:#0f172a; line-height:1.25; font-variant-numeric:tabular-nums; }
+      .lp-kad .v small { font-size:0.7rem; font-weight:600; color:#64748b; margin-left:4px; }
+      .lp-kad .s { font-size:0.68rem; color:#475569; margin-top:2px; }
+      .lp-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:14px 22px; }
+      .lp-sek { break-inside:avoid; margin-bottom:14px; }
+      .lp-sek h3 { font-size:0.8rem; font-weight:700; color:#0f172a; margin:0 0 8px; display:flex; gap:6px; align-items:baseline; flex-wrap:wrap; }
+      .lp-sek h3 span { font-weight:500; font-size:0.7rem; color:#64748b; }
+      .lp-bar { display:flex; align-items:center; gap:8px; font-size:0.74rem; margin-bottom:5px; }
+      .lp-bar .nm { flex:0 0 40%; overflow-wrap:anywhere; line-height:1.25; font-weight:600; color:#0f172a; }
+      .lp-bar .nm small { display:block; font-weight:500; font-size:0.64rem; color:#64748b; }
+      .lp-bar .tr { flex:1; height:10px; background:#f1f5f9; border-radius:5px; overflow:hidden; display:flex; }
+      .lp-bar .tr span { display:block; height:100%; background:var(--clr, #1d4ed8); }
+      .lp-bar .vl { flex:0 0 auto; min-width:46px; text-align:right; font-weight:700; font-variant-numeric:tabular-nums; color:#0f172a; }
+      .lp-kosong { font-size:0.75rem; color:#94a3b8; padding:6px 0; }
+      .lp-scroll { overflow-x:auto; }
+      table.lp-tab { width:100%; border-collapse:collapse; font-size:0.72rem; }
+      table.lp-tab th { text-align:left; font-size:0.64rem; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.03em; padding:6px 7px; border-bottom:2px solid #e2e8f0; background:#f8fafc; }
+      table.lp-tab td { padding:5px 7px; border-bottom:1px solid #f1f5f9; color:#0f172a; }
+      table.lp-tab .n { text-align:right; font-variant-numeric:tabular-nums; }
+      table.lp-tab td.z { color:#cbd5e1; }
+      table.lp-tab tr { break-inside:avoid; }
+      table.lp-heat { border-collapse:separate; border-spacing:3px; font-size:0.66rem; width:100%; }
+      table.lp-heat th { font-weight:700; color:#64748b; padding:2px 3px; text-align:center; white-space:nowrap; }
+      table.lp-heat th:first-child { text-align:left; }
+      table.lp-heat td { text-align:center; padding:6px 2px; border-radius:4px; font-weight:700; font-variant-numeric:tabular-nums; min-width:30px; }
+      .lp-legend { display:flex; flex-wrap:wrap; gap:4px 12px; font-size:0.68rem; color:#475569; margin:0 0 8px; }
+      .lp-legend i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+      .lp-nota { font-size:0.7rem; color:#64748b; margin:4px 0 12px; }
+      .lp-kad .l i { color:var(--clr, #1d4ed8); margin-right:5px; }
+      .lp-kad .s .lp-chip { margin-right:4px; }
+      .lp-chip { display:inline-block; font-size:0.66rem; font-weight:700; padding:1px 7px; border-radius:999px; background:#eff6ff; color:#1d4ed8; white-space:nowrap; }
+      .lp-chip.baik { background:#dcfce7; color:#15803d; } .lp-chip.buruk { background:#fee2e2; color:#b91c1c; } .lp-chip.sama { background:#f1f5f9; color:#475569; }
+      .lp-rumusan { background:linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%); border:1px solid #dbeafe; border-radius:14px; padding:14px 16px; margin-bottom:14px; break-inside:avoid; }
+      .lp-rumusan h2 { font-size:0.85rem; margin:0 0 10px; color:#1e3a8a; display:flex; gap:8px; align-items:center; }
+      .lp-rumusan ul { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:8px 18px; }
+      .lp-rumusan li { display:flex; gap:9px; align-items:flex-start; font-size:0.78rem; line-height:1.45; color:#0f172a; }
+      .lp-rumusan li .ik { flex:0 0 24px; height:24px; border-radius:7px; display:flex; align-items:center; justify-content:center; font-size:0.72rem; color:#fff; background:var(--clr, #1d4ed8); }
+      .lp-panel { border:1px solid #e2e8f0; border-radius:14px; padding:14px 16px 4px; margin-bottom:14px; background:#fff; }
+      .lp-panel-h { display:flex; gap:10px; align-items:flex-start; margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid #f1f5f9; break-after:avoid; }
+      .lp-panel-h .ik { flex:0 0 32px; height:32px; border-radius:9px; display:flex; align-items:center; justify-content:center; background:color-mix(in srgb, var(--clr) 14%, #fff); color:var(--clr); font-size:0.9rem; }
+      .lp-panel-h h2 { font-size:0.92rem; margin:0; color:#0f172a; }
+      .lp-panel-h p { font-size:0.72rem; color:#64748b; margin:2px 0 0; }
+      .lp-status { display:flex; height:22px; border-radius:7px; overflow:hidden; background:#f1f5f9; margin:4px 0 8px; }
+      .lp-status span { display:flex; align-items:center; justify-content:center; color:#fff; font-size:0.68rem; font-weight:700; background:var(--clr); min-width:0; overflow:hidden; white-space:nowrap; }
+      .lp-mini { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:8px; margin:10px 0 14px; }
+      .lp-mini div { background:#f8fafc; border-radius:9px; padding:8px 10px; break-inside:avoid; }
+      .lp-mini b { display:block; font-size:1rem; color:#0f172a; font-variant-numeric:tabular-nums; }
+      .lp-mini span { font-size:0.66rem; color:#64748b; }
+      .lp-heat-leg { display:flex; align-items:center; gap:8px; font-size:0.66rem; color:#64748b; margin-top:6px; }
+      .lp-heat-leg i { display:inline-block; width:120px; height:8px; border-radius:4px; background:linear-gradient(90deg, rgba(29,78,216,0.1), rgba(29,78,216,0.95)); }
+      .lp-tag { display:inline-block; font-size:0.62rem; font-weight:700; padding:1px 6px; border-radius:5px; background:#fef3c7; color:#92400e; margin-left:4px; vertical-align:1px; }
+      .lp-sek + .lp-sek { padding-top:12px; border-top:1px dashed #e2e8f0; }
+      .lp-komp-g { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:8px; margin-top:8px; }
+      .lp-komp-g .c { border:1px solid #e2e8f0; border-top:3px solid var(--clr); border-radius:9px; padding:7px 10px; background:#fff; break-inside:avoid; }
+      .lp-komp-g .c .t { display:flex; justify-content:space-between; align-items:baseline; gap:6px; }
+      .lp-komp-g .c b { font-size:0.8rem; color:#0f172a; }
+      .lp-komp-g .c .p { font-size:0.95rem; font-weight:800; color:var(--clr); font-variant-numeric:tabular-nums; }
+      .lp-komp-g .c .n { display:block; font-size:0.66rem; color:#64748b; margin-top:1px; }
+      table.lp-rank { width:100%; border-collapse:collapse; font-size:0.76rem; }
+      table.lp-rank td { padding:6px 6px; border-bottom:1px solid #f1f5f9; vertical-align:middle; }
+      table.lp-rank tr:last-child td { border-bottom:none; }
+      table.lp-rank tr { break-inside:avoid; }
+      table.lp-rank .no { width:26px; }
+      table.lp-rank .no span { display:inline-flex; width:22px; height:22px; border-radius:50%; align-items:center; justify-content:center; font-size:0.68rem; font-weight:800; background:#f1f5f9; color:#475569; }
+      table.lp-rank tr.r1 .no span { background:#fde68a; color:#92400e; } table.lp-rank tr.r2 .no span { background:#e2e8f0; color:#334155; } table.lp-rank tr.r3 .no span { background:#fed7aa; color:#9a3412; }
+      table.lp-rank .nm { font-weight:600; color:#0f172a; width:34%; }
+      table.lp-rank .nm small { display:block; font-weight:500; font-size:0.66rem; color:#64748b; }
+      table.lp-rank .br { width:34%; }
+      table.lp-rank .br div { height:8px; border-radius:4px; background:#f1f5f9; overflow:hidden; }
+      table.lp-rank .br div span { display:block; height:100%; background:var(--clr, #1d4ed8); border-radius:4px; }
+      table.lp-rank .v { text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }
+      table.lp-rank .v b { font-size:0.82rem; color:#0f172a; }
+      table.lp-rank .v small { color:#64748b; font-size:0.66rem; margin-left:2px; }
+      @media (max-width: 640px) { table.lp-rank .br { display:none; } table.lp-rank .nm { width:auto; } .lp-komp-g { grid-template-columns:1fr 1fr; } }
+      .lp-ai { display:flex; gap:9px; align-items:flex-start; background:linear-gradient(135deg, #f5f3ff, #eff6ff); border:1px solid #ddd6fe; border-radius:10px; padding:9px 12px; margin:0 0 12px; font-size:0.78rem; line-height:1.5; color:#1e293b; break-inside:avoid; }
+      .lp-ai > i { color:#7c3aed; margin-top:3px; flex:0 0 auto; }
+      .lp-ai b.t { display:block; font-size:0.66rem; letter-spacing:0.04em; text-transform:uppercase; color:#6d28d9; margin-bottom:1px; }
+      .lp-ai.tunggu { color:#5b21b6; align-items:center; }
+      .lp-ai.gagal { background:#f8fafc; border-color:#e2e8f0; color:#64748b; align-items:center; flex-wrap:wrap; }
+      .lp-ai.sedia { align-items:center; flex-wrap:wrap; background:#faf5ff; border-style:dashed; color:#475569; }
+      .lp-ai.sedia > div, .lp-ai.gagal > div { flex:1 1 180px; }
+      .lp-ai-btn { display:inline-flex; align-items:center; gap:6px; border:1px solid #7c3aed; background:#7c3aed; color:#fff; border-radius:8px; padding:5px 11px; font:inherit; font-size:0.74rem; font-weight:700; cursor:pointer; white-space:nowrap; }
+      .lp-ai-btn:hover { background:#6d28d9; }
+      .lp-ai-btn.lain { background:#fff; color:#6d28d9; }
+      .lp-ai-btn:disabled { opacity:0.6; cursor:default; }
+      .lp-ai-bar { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:0 0 12px; padding:9px 12px; border-radius:10px; background:linear-gradient(135deg, #f5f3ff, #eff6ff); border:1px solid #ddd6fe; font-size:0.74rem; color:#475569; }
+      .lp-ai-bar > span { flex:1 1 200px; }
+      /* Animasi equalizer semasa menunggu AI */
+      .lp-eq { display:inline-flex; align-items:flex-end; gap:3px; height:18px; flex:0 0 auto; }
+      .lp-eq i { display:block; width:4px; height:100%; border-radius:2px; background:linear-gradient(180deg, #a78bfa, #7c3aed); transform-origin:bottom; animation:lpEq 0.9s ease-in-out infinite; }
+      .lp-eq i:nth-child(2) { animation-delay:-0.7s; } .lp-eq i:nth-child(3) { animation-delay:-0.45s; }
+      .lp-eq i:nth-child(4) { animation-delay:-0.2s; } .lp-eq i:nth-child(5) { animation-delay:-0.55s; }
+      .lp-eq.putih i { background:#fff; }
+      .lp-eq.kecil { height:13px; gap:2px; } .lp-eq.kecil i { width:3px; }
+      @keyframes lpEq { 0%, 100% { transform:scaleY(0.25); } 50% { transform:scaleY(1); } }
+      @media (prefers-reduced-motion: reduce) { .lp-eq i { animation-duration:2.4s; } }
+      .lp-ai-nota { font-size:0.68rem; color:#64748b; margin:4px 0 12px; }
+      .lp-apex-w { position:relative; }
+      .lp-kembang { position:absolute; top:-30px; right:0; z-index:3; border:1px solid #e2e8f0; background:#fff; color:#475569; border-radius:8px; padding:4px 9px; font-size:0.72rem; font-family:inherit; cursor:pointer; display:inline-flex; gap:5px; align-items:center; }
+      .lp-kembang:hover { background:#eff6ff; color:#1d4ed8; border-color:#bfdbfe; }
+      .lp-apex { position:relative; }
+      .lp-apex.donut { max-width:640px; }
+      .lp-apex .apexcharts-tooltip { font-size:0.75rem; }
+      .lp-apex .apexcharts-legend-text { font-weight:600 !important; }
+      @media (max-width: 640px) { .lp-kpi, .lp-mini { grid-template-columns:1fr 1fr; } .lp-panel { padding:12px 12px 2px; } .lp-kad .v { font-size:1.15rem; } .lp-rumusan ul { grid-template-columns:1fr; } }
+    `;
+    if (!document.getElementById('lp-css')) document.head.insertAdjacentHTML('beforeend', `<style id="lp-css">${LP_CSS}</style>`);
+    if (!document.getElementById('lp-modal-css')) document.head.insertAdjacentHTML('beforeend', `<style id="lp-modal-css">
+      .lp-modal { position:fixed; inset:0; z-index:10050; background:rgba(15,23,42,.55); display:flex; align-items:center; justify-content:center; padding:16px; animation:lpMasuk .15s ease-out; }
+      .lp-modal-k { background:#fff; border-radius:16px; width:min(1100px, 100%); max-height:94vh; overflow:auto; padding:16px 18px 6px; box-shadow:0 24px 60px rgba(0,0,0,.3); }
+      .lp-modal-h { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:8px; }
+      .lp-modal-h b { display:block; font-size:1rem; color:#0f172a; }
+      .lp-modal-h span { font-size:0.75rem; color:#64748b; }
+      .lp-modal-h button { border:none; background:#f1f5f9; width:34px; height:34px; border-radius:50%; cursor:pointer; color:#334155; font-size:1rem; flex:0 0 auto; }
+      .lp-modal-h button:hover { background:#e2e8f0; }
+      .lp-modal .lp-ai { font-size:0.85rem; margin-top:8px; }
+      @keyframes lpMasuk { from { opacity:0; } to { opacity:1; } }
+      @media (max-width: 640px) { .lp-modal { padding:6px; } .lp-modal-k { padding:12px 10px 4px; border-radius:12px; } .lp-kembang span { display:none; } }
+    </style>`);
+
+    const lpNum = n => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 1 });
+    // Perubahan berbanding tempoh lepas (null = tiada asas perbandingan)
+    function lpDelta(kini, lepas, label, mata = false) {
+      if (lepas == null) return '';
+      if (mata) { const d = Math.round((kini - lepas) * 10) / 10; return `${d > 0 ? '▲ +' : d < 0 ? '▼ ' : ''}${d === 0 ? 'Sama' : d + ' mata'} berbanding ${label}`; }
+      if (!lepas) return kini ? `Tiada rekod ${label}` : '';
+      const p = Math.round((kini - lepas) / lepas * 100);
+      return `${p > 0 ? '▲ +' : p < 0 ? '▼ ' : ''}${p === 0 ? 'Sama' : p + '%'} berbanding ${label} (${lpNum(lepas)})`;
+    }
+    // opt: { ikon: 'fa-...', subHtml: HTML yang sudah selamat (cth. cip perubahan) }
+    const lpKad = (label, nilai, unit, sub, clr, opt = {}) => `<div class="lp-kad" style="--clr:${clr || '#1d4ed8'}"><div class="l">${opt.ikon ? `<i class="fa-solid ${opt.ikon}"></i>` : ''}${escapeHtml(label)}</div>
+      <div class="v">${nilai}${unit ? `<small>${escapeHtml(unit)}</small>` : ''}</div>${opt.subHtml ? `<div class="s">${opt.subHtml}</div>` : sub ? `<div class="s">${escapeHtml(sub)}</div>` : ''}</div>`;
+    // Cip perubahan berbanding tempoh lepas. baik: 'naik' | 'turun' | null (neutral)
+    function lpChip(kini, lepas, label, { mata = false, baik = null } = {}) {
+      if (lepas == null) return '';
+      const beza = kini - lepas;
+      let teks;
+      if (mata) teks = beza === 0 ? 'Sama' : `${beza > 0 ? '▲ +' : '▼ '}${Math.round(beza * 10) / 10} mata`;
+      else if (!lepas) return kini ? `<span class="lp-chip">Baharu</span> tiada rekod ${escapeHtml(label)}` : '';
+      else { const p = Math.round(beza / lepas * 100); teks = p === 0 ? 'Sama' : `${p > 0 ? '▲ +' : '▼ '}${p}%`; }
+      const ton = beza === 0 || teks === 'Sama' ? 'sama' : !baik ? '' : (beza > 0) === (baik === 'naik') ? 'baik' : 'buruk';
+      return `<span class="lp-chip ${ton}">${teks}</span>berbanding ${escapeHtml(label)}${mata ? '' : ` (${lpNum(lepas)})`}`;
+    }
+    const lpPanel = (ikon, clr, tajuk, hint, isi) => `<section class="lp-panel"><div class="lp-panel-h"><span class="ik" style="--clr:${clr}"><i class="fa-solid ${ikon}"></i></span>
+      <div><h2>${escapeHtml(tajuk)}</h2>${hint ? `<p>${escapeHtml(hint)}</p>` : ''}</div></div>${isi}</section>`;
+    // items: [{ ikon, clr, html }] — html mesti sudah selamat
+    const lpRumusan = (tajuk, items) => items.length ? `<div class="lp-rumusan"><h2><i class="fa-solid fa-lightbulb"></i>${escapeHtml(tajuk)}</h2><ul>
+      ${items.map(x => `<li><span class="ik" style="--clr:${x.clr}"><i class="fa-solid ${x.ikon}"></i></span><span>${x.html}</span></li>`).join('')}</ul></div>` : '';
+    // Bar status bersegmen: [{ label, n, clr }]
+    function lpStatus(seg) {
+      const t = seg.reduce((a, x) => a + x.n, 0);
+      if (!t) return '';
+      return `<div class="lp-status">${seg.filter(x => x.n).map(x => `<span style="--clr:${x.clr};width:${x.n / t * 100}%" title="${escapeHtml(x.label)}: ${x.n}">${x.n / t >= 0.08 ? x.n : ''}</span>`).join('')}</div>` +
+        lpLegend(seg.map(x => [`${x.label} (${x.n})`, x.clr]));
+    }
+    // Komposisi: satu bar penuh dibahagikan + kad bagi setiap bahagian. list: [{ nama, n, clr, ket? }]
+    function lpKomposisi(list, kosong = 'Tiada data.') {
+      const t = list.reduce((a, x) => a + x.n, 0);
+      if (!t) return `<div class="lp-kosong">${escapeHtml(kosong)}</div>`;
+      return `<div class="lp-status">${list.filter(x => x.n).map(x => `<span style="--clr:${x.clr};width:${x.n / t * 100}%" title="${escapeHtml(x.nama)}: ${x.n}">${x.n / t >= 0.07 ? Math.round(x.n / t * 100) + '%' : ''}</span>`).join('')}</div>
+        <div class="lp-komp-g">${list.map(x => `<div class="c" style="--clr:${x.clr}"><div class="t"><b>${escapeHtml(x.nama)}</b><span class="p">${Math.round(x.n / t * 100)}%</span></div>
+          <span class="n">${escapeHtml(x.ket || lpNum(x.n))}</span></div>`).join('')}</div>`;
+    }
+    // Senarai kedudukan bernombor. list: [{ nama, sub?, n, v1, u1, v2?, u2? }]
+    function lpRanking(list, clr = '#1d4ed8', kosong = 'Tiada data.') {
+      if (!list.length) return `<div class="lp-kosong">${escapeHtml(kosong)}</div>`;
+      const maks = Math.max(1, ...list.map(x => x.n));
+      return `<table class="lp-rank"><tbody>${list.map((x, i) => `<tr class="r${i + 1}" style="--clr:${x.clr || clr}">
+        <td class="no"><span>${i + 1}</span></td><td class="nm">${escapeHtml(x.nama)}${x.sub ? `<small>${escapeHtml(x.sub)}</small>` : ''}</td>
+        <td class="br"><div><span style="width:${x.n / maks * 100}%"></span></div></td>
+        <td class="v"><b>${lpNum(x.v1 ?? x.n)}</b><small>${escapeHtml(x.u1 || '')}</small></td>
+        ${x.v2 != null ? `<td class="v"><b>${lpNum(x.v2)}</b><small>${escapeHtml(x.u2 || '')}</small></td>` : ''}</tr>`).join('')}</tbody></table>`;
+    }
+    // ── Penerangan AI bagi setiap bahagian analisis ──
+    // Di skrin, AI hanya dijana apabila admin klik butang (tiada panggilan automatik).
+    // ai: null → tiada; objek skrin (dari lpAiDaftar, ada _skrin) → teks jika sudah dijana, jika tidak butang "Jana";
+    // objek biasa { kunci: teks } → teks terus (PDF)
+    const LP_EQ = (k = '') => `<span class="lp-eq ${k}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>`;
+    const _lpAiTeks = t => `<i class="fa-solid fa-wand-magic-sparkles"></i><div><b class="t">Penerangan AI</b>${escapeHtml(t)}</div>`;
+    const _lpAiSedia = (k, tajuk) => `<i class="fa-solid fa-wand-magic-sparkles"></i><div><b class="t">Analisis AI · ${escapeHtml(tajuk || 'bahagian ini')}</b>Belum dijana. Klik untuk mendapatkan penerangan AI bagi bahagian ini.</div>
+      <button type="button" class="lp-ai-btn" onclick="lpAiJana(this, '${k}')"><i class="fa-solid fa-wand-magic-sparkles"></i> Jana analisis AI</button>`;
+    const _lpAiTunggu = () => `${LP_EQ()}<div role="status">AI sedang menganalisis bahagian ini…</div>`;
+    function lpAiKotak(kunci, ai) {
+      if (!ai) return '';
+      if (ai._skrin) {
+        const ada = ai[kunci], sibuk = !ada && ai._sibuk && ai._sibuk.has(kunci);
+        return `<div class="lp-ai ${ada ? '' : sibuk ? 'tunggu' : 'sedia'}" data-ai-k="${kunci}">${ada ? _lpAiTeks(ada) : sibuk ? _lpAiTunggu() : _lpAiSedia(kunci, ai._tajuk && ai._tajuk[kunci])}</div>`;
+      }
+      const t = ai[kunci];
+      return t ? `<div class="lp-ai">${_lpAiTeks(t)}</div>` : '';
+    }
+    // Daftar konteks AI bagi satu kawasan paparan (rootId). hasil = objek kongsi yang menyimpan teks yang sudah dijana.
+    const _lpAiDaftar = new Map();
+    function lpAiDaftar(rootId, jenis, konteks, bahagian, hasil) {
+      hasil = hasil || {};
+      hasil._skrin = true;
+      if (!hasil._sibuk) hasil._sibuk = new Set();
+      hasil._tajuk = Object.fromEntries((bahagian || []).map(b => [b.kunci, b.tajuk]));
+      _lpAiDaftar.set(rootId, { jenis, konteks, bahagian, hasil });
+      return hasil;
+    }
+    // Bar "Jana semua" di atas analisis
+    function lpAiBar(rootId) {
+      return `<div class="lp-ai-bar" data-ai-bar="${rootId}"><i class="fa-solid fa-wand-magic-sparkles" style="color:#7c3aed"></i>
+        <span>Analisis AI (Gemini) hanya dijana apabila anda klik. Jana bagi setiap bahagian, atau semua sekali gus.</span>
+        <button type="button" class="lp-ai-btn" onclick="lpAiJana(this)"><i class="fa-solid fa-wand-magic-sparkles"></i> Jana semua analisis AI</button></div>`;
+    }
+    function _lpAiKemasBar(rootId) {
+      const reg = _lpAiDaftar.get(rootId), root = document.getElementById(rootId);
+      const bar = root && root.querySelector(`[data-ai-bar="${rootId}"]`);
+      if (!reg || !bar) return;
+      const kunciSkrin = [...root.querySelectorAll('.lp-ai[data-ai-k]')].map(el => el.dataset.aiK);
+      const baki = kunciSkrin.filter(k => !reg.hasil[k]);
+      const sibuk = baki.length && baki.every(k => reg.hasil._sibuk.has(k));
+      const btn = bar.querySelector('button');
+      btn.disabled = !baki.length || sibuk;
+      btn.innerHTML = !baki.length ? '<i class="fa-solid fa-check"></i> Semua analisis AI sudah dijana'
+        : sibuk ? `${LP_EQ('putih kecil')} Sedang menjana…` : '<i class="fa-solid fa-wand-magic-sparkles"></i> Jana semua analisis AI';
+    }
+    // Dicetuskan oleh admin: satu bahagian (kunci) atau semua bahagian yang belum dijana
+    async function lpAiJana(btn, kunci) {
+      const rootId = [..._lpAiDaftar.keys()].find(id => document.getElementById(id) && document.getElementById(id).contains(btn));
+      const reg = rootId && _lpAiDaftar.get(rootId);
+      if (!reg) return;
+      const h = reg.hasil, rootEl = document.getElementById(rootId);
+      const kunciSkrin = [...rootEl.querySelectorAll('.lp-ai[data-ai-k]')].map(el => el.dataset.aiK);
+      const mahu = (kunci ? [kunci] : kunciSkrin).filter(k => !h[k] && !h._sibuk.has(k));
+      const bahagian = reg.bahagian.filter(b => mahu.includes(b.kunci));
+      if (!bahagian.length) return;
+      bahagian.forEach(b => h._sibuk.add(b.kunci));
+      const isi = () => {
+        const el = document.getElementById(rootId);
+        if (!el || _lpAiDaftar.get(rootId) !== reg) return;
+        el.querySelectorAll('.lp-ai[data-ai-k]').forEach(kotak => {
+          const k = kotak.dataset.aiK;
+          if (h[k]) { kotak.className = 'lp-ai'; kotak.innerHTML = _lpAiTeks(h[k]); }
+          else if (h._sibuk.has(k)) { kotak.className = 'lp-ai tunggu'; kotak.innerHTML = _lpAiTunggu(); }
+          else if (kotak.dataset.ralat) {
+            kotak.className = 'lp-ai gagal';
+            kotak.innerHTML = `<i class="fa-solid fa-circle-info"></i><div>${escapeHtml(kotak.dataset.ralat)}</div>
+              <button type="button" class="lp-ai-btn lain" onclick="lpAiJana(this, '${k}')"><i class="fa-solid fa-rotate-right"></i> Cuba lagi</button>`;
+          }
+        });
+        _lpAiKemasBar(rootId);
+      };
+      isi();
+      const hasil = await lpAiMinta(reg.jenis, reg.konteks, bahagian);
+      bahagian.forEach(b => {
+        h._sibuk.delete(b.kunci);
+        if (hasil[b.kunci]) h[b.kunci] = hasil[b.kunci];
+        const kotak = rootEl.querySelector(`.lp-ai[data-ai-k="${b.kunci}"]`);
+        const el = document.getElementById(rootId);
+        const kotakKini = el && el.querySelector(`.lp-ai[data-ai-k="${b.kunci}"]`);
+        [kotak, kotakKini].forEach(x => { if (x) { if (hasil[b.kunci]) delete x.dataset.ralat; else x.dataset.ralat = hasil._ralat || 'Penerangan AI tidak tersedia bagi bahagian ini.'; } });
+      });
+      isi();
+    }
+    const _lpAiCache = new Map();
+    function lpAiMinta(jenis, konteks, bahagian) {
+      const badan = JSON.stringify({ jenis, konteks, bahagian });
+      if (_lpAiCache.has(badan)) return _lpAiCache.get(badan);
+      const p = fetch(`${API_BASE}/admin/analisis-ai`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminToken }, body: badan, signal: AbortSignal.timeout(80000) })
+        .then(async res => { const j = await res.json().catch(() => ({})); if (!res.ok) throw new Error(j.error || 'Penerangan AI tidak tersedia.'); return j.bahagian || {}; })
+        .catch(e => { _lpAiCache.delete(badan); return { _ralat: e.name === 'TimeoutError' ? 'Penerangan AI mengambil masa terlalu lama. Sila cuba lagi.' : (e.message || 'Penerangan AI tidak tersedia.') }; });
+      _lpAiCache.set(badan, p);
+      return p;
+    }
+    // Penerangan AI untuk PDF: tunggu paling lama 70 saat; jika gagal, PDF tetap dijana tanpa penerangan
+    async function lpAiUntukPdf(jenis, konteks, bahagian) {
+      const masa = new Promise(res => setTimeout(() => res({ _ralat: 'Masa tamat' }), 70000));
+      const h = await Promise.race([lpAiMinta(jenis, konteks, bahagian), masa]);
+      return h && !h._ralat ? h : null;
+    }
+    const LP_AI_NOTA = '<p class="lp-ai-nota"><i class="fa-solid fa-wand-magic-sparkles" style="color:#7c3aed"></i> Penerangan AI dijana oleh model Gemini (Vertex AI) berdasarkan angka dalam laporan ini sahaja. Sila semak sebelum digunakan untuk keputusan rasmi.</p>';
+
+    // ── ApexCharts (disimpan dalam projek: apexcharts/, dimuat hanya bila diperlukan) ──
+    let _apexMuat = null, _lpApexN = 0;
+    const _lpApexAktif = new Map(), _lpApexOpsi = new Map();
+    let _lpModalCarta = null;
+    // Kembangkan carta dalam tetingkap besar, bersama tajuk bahagian dan penerangan AI
+    async function lpKembang(id) {
+      const opsi = _lpApexOpsi.get(id), asal = document.getElementById(id);
+      if (!opsi || !asal || !(await lpApexMuat())) return;
+      lpTutupKembang();
+      const sek = asal.closest('.lp-sek'), panel = asal.closest('.lp-panel, .at-blok');
+      const tajuk = (sek && sek.querySelector('h3') ? sek.querySelector('h3').firstChild.textContent : '') || (panel && panel.querySelector('h2') ? panel.querySelector('h2').textContent : 'Carta');
+      const sub = panel && panel.querySelector('h2') && sek ? panel.querySelector('h2').textContent : '';
+      const ai = panel && panel.querySelector('.lp-ai:not(.tunggu):not(.gagal):not(.sedia)');
+      const m = document.createElement('div');
+      m.className = 'lp-modal';
+      m.innerHTML = `<div class="lp-modal-k" role="dialog" aria-modal="true" aria-label="${escapeHtml(tajuk)}">
+        <div class="lp-modal-h"><div><b>${escapeHtml(tajuk)}</b>${sub && sub !== tajuk ? `<span>${escapeHtml(sub)}</span>` : ''}</div>
+          <button type="button" onclick="lpTutupKembang()" aria-label="Tutup"><i class="fa-solid fa-xmark"></i></button></div>
+        <div class="lp-modal-c"></div>${ai ? ai.outerHTML : ''}</div>`;
+      m.addEventListener('click', e => { if (e.target === m) lpTutupKembang(); });
+      document.body.appendChild(m);
+      document.body.style.overflow = 'hidden';
+      const c = m.querySelector('.lp-modal-c');
+      const tinggi = Math.max(320, Math.min(window.innerHeight * 0.62, 640));
+      const o = Object.assign({}, opsi, { chart: Object.assign({}, opsi.chart, { height: tinggi }) });
+      if (o.chart.type !== 'donut' && (o.series || []).length > 1) o.legend = Object.assign({}, o.legend, { show: true, position: 'top', horizontalAlign: 'left', fontSize: '13px' });
+      if (o.chart.type === 'donut') o.legend = Object.assign({}, o.legend, { position: window.innerWidth < 640 ? 'bottom' : 'right', fontSize: '15px' });
+      _lpModalCarta = new ApexCharts(c, lpApexAsas(o));
+      _lpModalCarta.render();
+      m.querySelector('.lp-modal-h button').focus();
+    }
+    function lpTutupKembang() {
+      if (_lpModalCarta) { try { _lpModalCarta.destroy(); } catch (e) {} _lpModalCarta = null; }
+      document.querySelectorAll('.lp-modal').forEach(x => x.remove());
+      document.body.style.overflow = '';
+    }
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.lp-modal')) lpTutupKembang(); });
+    function lpApexMuat() {
+      if (window.ApexCharts) return Promise.resolve(true);
+      if (!_apexMuat) _apexMuat = new Promise(res => {
+        const sc = document.createElement('script');
+        sc.src = 'apexcharts/apexcharts.min.js';
+        sc.onload = () => res(true);
+        sc.onerror = () => { _apexMuat = null; sc.remove(); res(false); };
+        document.head.appendChild(sc);
+      });
+      return _apexMuat;
+    }
+    // Tempat carta. Tanpa senarai (cth. PDF) → paparan statik. Dengan senarai, paparan statik kekal sebagai sandaran jika carta gagal dimuat.
+    function lpCarta(senarai, statik, opsi, tinggi = 260) {
+      if (!senarai) return statik;
+      const id = 'apx-' + (++_lpApexN);
+      senarai.push({ id, opsi });
+      _lpApexOpsi.set(id, opsi);
+      if (_lpApexOpsi.size > 200) _lpApexOpsi.delete(_lpApexOpsi.keys().next().value);
+      return `<div class="lp-apex-w"><button type="button" class="lp-kembang" onclick="lpKembang('${id}')" title="Kembangkan carta" aria-label="Kembangkan carta"><i class="fa-solid fa-up-right-and-down-left-from-center"></i> Kembangkan</button>
+        <div class="lp-apex${opsi.chart && opsi.chart.type === 'donut' ? ' donut' : ''}" id="${id}" style="min-height:${tinggi}px">${statik}</div></div>`;
+    }
+    function lpApexAsas(o) {
+      const chart = Object.assign({ fontFamily: 'inherit', toolbar: { show: false }, parentHeightOffset: 0, animations: { enabled: true, speed: 450 }, zoom: { enabled: false } }, o.chart);
+      return Object.assign({ dataLabels: { enabled: false }, grid: { borderColor: '#eef2f7', strokeDashArray: 3 }, tooltip: { theme: 'light' },
+        states: { active: { filter: { type: 'none' } } } }, o, { chart });
+    }
+    async function lpApexPasang(senarai, kunci) {
+      (_lpApexAktif.get(kunci) || []).forEach(c => { try { c.destroy(); } catch (e) {} });
+      _lpApexAktif.set(kunci, []);
+      if (!senarai || !senarai.length || !(await lpApexMuat())) return;
+      const carta = [];
+      for (const { id, opsi } of senarai) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        try {
+          const c = new ApexCharts(el, lpApexAsas(opsi));
+          el.innerHTML = '';
+          await c.render();
+          carta.push(c);
+        } catch (e) { console.warn('Carta gagal', e); }
+      }
+      _lpApexAktif.set(kunci, carta);
+    }
+    const lpMini = items => `<div class="lp-mini">${items.map(([v, l]) => `<div><b>${escapeHtml(String(v))}</b><span>${escapeHtml(l)}</span></div>`).join('')}</div>`;
+    const lpSek = (tajuk, isi, sub) => `<div class="lp-sek"><h3>${escapeHtml(tajuk)}${sub ? `<span>${escapeHtml(sub)}</span>` : ''}</h3>${isi}</div>`;
+    // list: [{nama, n, sub?, clr?, papar?}] — papar = teks nilai (lalai: n)
+    function lpBar(list, kosong = 'Tiada data.') {
+      if (!list.length) return `<div class="lp-kosong">${escapeHtml(kosong)}</div>`;
+      const maks = Math.max(1, ...list.map(x => x.n));
+      return list.map(x => `<div class="lp-bar" style="--clr:${x.clr || '#1d4ed8'}"><span class="nm" title="${escapeHtml(x.nama)}">${escapeHtml(x.nama)}${x.sub ? `<small>${escapeHtml(x.sub)}</small>` : ''}</span>
+        <span class="tr"><span style="width:${(x.n / maks) * 100}%"></span></span><span class="vl">${x.papar != null ? escapeHtml(String(x.papar)) : lpNum(x.n)}</span></div>`).join('');
+    }
+    // Bar bertindan: segmen [{n, clr}]
+    function lpBarTindan(list, kosong = 'Tiada data.') {
+      if (!list.length) return `<div class="lp-kosong">${escapeHtml(kosong)}</div>`;
+      const jumlah = list.map(x => x.seg.reduce((s, g) => s + g.n, 0));
+      const maks = Math.max(1, ...jumlah);
+      return list.map((x, i) => `<div class="lp-bar"><span class="nm" title="${escapeHtml(x.nama)}">${escapeHtml(x.nama)}${x.sub ? `<small>${escapeHtml(x.sub)}</small>` : ''}</span>
+        <span class="tr"><span style="display:flex;width:${(jumlah[i] / maks) * 100}%;background:none;">${x.seg.filter(g => g.n).map(g => `<span style="--clr:${g.clr};width:${(g.n / jumlah[i]) * 100}%"></span>`).join('')}</span></span>
+        <span class="vl">${lpNum(jumlah[i])}</span></div>`).join('');
+    }
+    const lpLegend = items => `<div class="lp-legend">${items.map(([lbl, clr]) => `<span><i style="background:${clr}"></i>${escapeHtml(lbl)}</span>`).join('')}</div>`;
+    // head: [label | {t, n:true}], rows: [[nilai]] — nilai nombor dijajar kanan
+    function lpJadual(head, rows, kosong = 'Tiada data.') {
+      if (!rows.length) return `<div class="lp-kosong">${escapeHtml(kosong)}</div>`;
+      const h = head.map(x => typeof x === 'string' ? { t: x } : x);
+      return `<div class="lp-scroll"><table class="lp-tab"><thead><tr>${h.map(x => `<th class="${x.n ? 'n' : ''}">${escapeHtml(x.t)}</th>`).join('')}</tr></thead><tbody>
+        ${rows.map(r => `<tr>${r.map((v, i) => h[i] && h[i].n ? `<td class="n ${v ? '' : 'z'}">${v ? lpNum(v) : '–'}</td>` : `<td>${escapeHtml(v == null || v === '' ? '-' : String(v))}</td>`).join('')}</tr>`).join('')}
+      </tbody></table></div>`;
+    }
+    // Buka laporan dalam tetingkap cetak; pengguna pilih "Save as PDF"
+    // Buka tetingkap serta-merta (semasa klik) supaya tidak disekat; isi selepas data dimuat
+    function lpBukaTetingkap() {
+      const w = window.open('', '_blank');
+      if (!w) { showToast('Benarkan tetingkap pop-up untuk menjana PDF.', 'error'); return null; }
+      w.document.write('<p style="font-family:Arial;padding:24px;color:#475569;">Menjana laporan…</p>');
+      return w;
+    }
+    function lpTetingkapTunggu(w) {
+      if (!w || w.closed || !w.document.body) return;
+      const bar = [0, -0.7, -0.45, -0.2, -0.55].map(d => `<i style="display:block;width:6px;height:100%;border-radius:3px;background:linear-gradient(180deg,#a78bfa,#7c3aed);transform-origin:bottom;animation:eq .9s ease-in-out ${d}s infinite"></i>`).join('');
+      w.document.body.innerHTML = `<style>@keyframes eq{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}</style>
+        <div style="font-family:Arial;padding:40px 24px;color:#475569;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center;">
+        <span style="display:inline-flex;align-items:flex-end;gap:4px;height:34px;">${bar}</span>
+        <div><b style="color:#5b21b6">AI sedang menganalisis laporan…</b><br><small>Boleh mengambil masa sehingga satu minit.</small></div></div>`;
+    }
+    function lpCetak(tajuk, subtajuk, badan, w) {
+      if (!w || w.closed) return;
+      w.document.open();
+      const dijana = new Date().toLocaleString('ms-MY', { timeZone: 'Asia/Kuching', dateStyle: 'long', timeStyle: 'short' });
+      w.document.write(`<!DOCTYPE html><html lang="ms"><head><meta charset="UTF-8"><base href="${location.origin}/"><link rel="stylesheet" href="fa/css/all.min.css"><title>${escapeHtml(tajuk)}</title>
+        <style>
+          @page { size:A4 portrait; margin:12mm 11mm; }
+          body { font-family:Arial, Helvetica, sans-serif; color:#0f172a; margin:0; font-size:13px; }
+          .lp-head { display:flex; align-items:center; gap:12px; border-bottom:3px solid #003580; padding-bottom:9px; margin-bottom:12px; }
+          .lp-head h1 { font-size:16px; margin:0; color:#003580; }
+          .lp-head .m { font-size:10px; color:#64748b; margin-top:2px; }
+          .lp-kaki { margin-top:16px; border-top:1px solid #e2e8f0; padding-top:6px; font-size:9px; color:#94a3b8; }
+          .lp-grid { grid-template-columns:1fr 1fr; }
+          ${LP_CSS}
+          .lp-bar .nm { white-space:normal; overflow:visible; }
+          @media print { body { -webkit-print-color-adjust:exact; print-color-adjust:exact; } .lp-scroll { overflow:visible; } }
+        </style></head><body>
+        <div class="lp-head"><img src="images/logo-ppd.jpg" height="52" onerror="this.style.display='none'">
+          <div><h1>${escapeHtml(tajuk)}</h1><div class="m">Pejabat Pendidikan Daerah Dalat · ${escapeHtml(subtajuk)}</div><div class="m">Dijana pada ${escapeHtml(dijana)}</div></div></div>
+        ${badan}
+        <div class="lp-kaki">Dijana oleh sistem e-Gerak PPD Dalat.</div>
+        <script>window.onload = () => setTimeout(() => window.print(), 400);<\/script>
+      </body></html>`);
+      w.document.close();
+    }
+    async function lpAdminGet(path) {
+      const res = await fetch(`${API_BASE}${path}`, { headers: { 'X-Admin-Token': adminToken } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    }
+
+    // ===== Analisis Tahunan: Excel & PDF (dijana dari tab Jana Fail) =====
+    function atBinaWorkbook(d) {
+      const wb = XLSX.utils.book_new();
+      const lbl = k => `${AT_KAT[k].label} (${AT_KAT[k].unit})`;
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+        [`Analisis Pergerakan Pegawai · ${d.label}`], [`Sektor: ${d.sektor || 'Semua'}`], [`Julat: ${d.dari} hingga ${d.hingga}`], [],
+        ['Kategori', d.label, d.labelLepas],
+        ...AT_KUNCI.map(k => [lbl(k), d.jumlah[k], d.jumlahLepas[k]]),
+        [], ['Pegawai yang ada rekod keluar', d.pegawaiTerlibat], ['Jumlah pegawai dalam analisis', d.jumlahPegawai],
+        [], ['Nota: setiap rekod dikira satu hari; Kebenaran Keluar dikira mengikut kali. Termasuk rekod automatik Berada di Pejabat dan Cuti Umum.'],
+      ]), 'Ringkasan');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+        [d.unitPecahan, ...AT_KUNCI.map(lbl)],
+        ...d.bulanan.map((m, i) => [atPecahanPenuh(d, i), ...AT_KUNCI.map(k => m[k])]),
+        ['Jumlah', ...AT_KUNCI.map(k => d.jumlah[k])],
+      ]), d.tempoh === 'tahun' ? 'Bulanan' : 'Harian');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+        ['Sektor', 'Bilangan pegawai', ...AT_KUNCI.map(lbl), 'Jumlah keluar'],
+        ...d.sektorPecahan.map(x => [x.sektor, x.pegawai, ...AT_KUNCI.map(k => x[k]), x.jumlahKeluar]),
+        [], ['Hari', ...AT_KUNCI.map(lbl)],
+        ...[1, 2, 3, 4, 5].map(h => [AT_HARI[h], ...AT_KUNCI.map(k => d.hariMinggu[h][k])]),
+      ]), 'Sektor & Hari');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+        ['Nama', 'Jawatan', 'Sektor', ...AT_KUNCI.map(lbl), 'Jumlah keluar', atUnitSibuk(d), 'Tujuan paling kerap'],
+        ...d.pegawai.map(p => [p.nama, p.jawatan, p.sektor, ...AT_KUNCI.map(k => p[k]), p.jumlahKeluar, p.bulanSibuk ? atPecahanPenuh(d, p.bulanSibuk - 1) : '', p.tujuanKerap || '']),
+      ]), 'Pegawai');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+        ['Nama', 'Sektor', d.unitPecahan, ...AT_KUNCI.map(lbl)],
+        ...d.pegawai.flatMap(p => p.bulanan.map((m, i) => [p.nama, p.sektor, atPecahanPenuh(d, i), ...AT_KUNCI.map(k => m[k])])),
+      ]), d.tempoh === 'tahun' ? 'Pegawai ikut bulan' : 'Pegawai ikut hari');
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+        ['Destinasi', 'Bilangan'], ...d.destinasi.map(x => [x.nama, x.n]), [], ['Tujuan', 'Bilangan'], ...d.tujuan.map(x => [x.nama, x.n]),
+        ...(d.cutiUmum.length ? [[], ['Cuti umum dalam Takwim', 'Tarikh'], ...d.cutiUmum.map(c => [c.nama, c.tarikh])] : []),
+      ]), 'Destinasi & Tujuan');
+      return wb;
+    }
+    function atLaporanHtml(d, ai) {
+      const tahunLepas = d.labelLepas || String(d.tahun - 1);
+      const kpi = AT_KUNCI.map(k => lpKad(AT_KAT[k].label, lpNum(d.jumlah[k]), AT_KAT[k].unit, lpDelta(d.jumlah[k], d.jumlahLepas[k], tahunLepas), AT_KAT[k].clr)).join('') +
+        lpKad('Pegawai keluar', lpNum(d.pegawaiTerlibat), `/ ${d.jumlahPegawai} pegawai`, 'ada sekurang-kurangnya satu rekod keluar', '#0ea5e9');
+      const seg = m => AT_KUNCI.map(k => ({ n: m[k], clr: AT_KAT[k].clr }));
+      const legend = lpLegend(AT_KUNCI.map(k => [AT_KAT[k].label, AT_KAT[k].clr]));
+      const jadualBulan = lpJadual([d.unitPecahan || 'Bulan', ...AT_KUNCI.map(k => ({ t: AT_KAT[k].label, n: true }))],
+        [...d.bulanan.map((m, i) => [atPecahanPenuh(d, i), ...AT_KUNCI.map(k => m[k])]), ['Jumlah', ...AT_KUNCI.map(k => d.jumlah[k])]]);
+      const jadualPeg = lpJadual(['#', 'Nama', 'Jawatan', 'Sektor', ...AT_KUNCI.map(k => ({ t: AT_KAT[k].label, n: true })), { t: 'Jumlah keluar', n: true }, atUnitSibuk(d), 'Tujuan paling kerap'],
+        d.pegawai.map((p, i) => [String(i + 1), p.nama, p.jawatan, p.sektor, ...AT_KUNCI.map(k => p[k]), p.jumlahKeluar, p.bulanSibuk ? atPecahanPenuh(d, p.bulanSibuk - 1) : '-', p.tujuanKerap || '-']));
+      return `<div class="lp-kpi">${kpi}</div>
+        <p class="lp-nota">Setiap rekod dikira sebagai satu hari (Kebenaran Keluar dikira mengikut kali). Termasuk rekod automatik "Berada di Pejabat" dan "Cuti Umum".</p>
+        ${ai ? LP_AI_NOTA : ''}${lpAiKotak('ringkasan', ai)}
+        ${lpPanel('fa-chart-column', '#1d4ed8', atTajukTrend(d), '', lpAiKotak('bulanan', ai) +
+          lpSek(d.tempoh === 'tahun' ? 'Mengikut bulan' : 'Mengikut hari', legend + lpBarTindan(d.bulanan.map((m, i) => ({ nama: atPecahanPenuh(d, i), seg: seg(m) })))) +
+          (d.tempoh === 'bulan' ? '' : lpSek(d.tempoh === 'tahun' ? 'Jadual bulanan' : 'Jadual harian', jadualBulan)))}
+        ${lpPanel('fa-sitemap', '#7c3aed', d.tempoh === 'minggu' ? 'Mengikut sektor' : 'Mengikut sektor & hari bekerja', '', lpAiKotak('sektor', ai) +
+          lpSek('Mengikut sektor', legend + lpBarTindan(d.sektorPecahan.map(x => ({ nama: x.sektor, sub: `${x.pegawai} pegawai`, seg: seg(x) })))) +
+          (d.tempoh === 'minggu' ? '' : lpSek('Mengikut hari bekerja', lpBarTindan([1, 2, 3, 4, 5].map(h => ({ nama: AT_HARI[h], seg: seg(d.hariMinggu[h]) }))))))}
+        ${lpPanel('fa-location-dot', '#16a34a', 'Destinasi & tujuan', 'Bertugas di luar & kebenaran keluar', lpAiKotak('destinasi', ai) +
+          lpSek('Destinasi paling kerap', lpRanking(d.destinasi.map(x => ({ nama: x.nama, n: x.n, u1: ' kali' })), AT_KAT.luar.clr, 'Tiada destinasi.')) +
+          lpSek('Pecahan tujuan', lpRanking(d.tujuan.slice(0, 12).map(x => ({ nama: x.nama, sub: (AT_KAT[x.kategori] || AT_KAT.luar).label, n: x.n, u1: ' kali', clr: (AT_KAT[x.kategori] || AT_KAT.luar).clr })))))}
+        ${lpPanel('fa-user-clock', '#0891b2', 'Pergerakan setiap pegawai', '', lpAiKotak('pegawai', ai) + jadualPeg)}
+        ${d.cutiUmum.length ? lpSek('Cuti umum dalam tempoh ini', `<p class="lp-nota">${d.cutiUmum.map(c => `${c.tarikh.slice(8, 10)}/${c.tarikh.slice(5, 7)} ${escapeHtml(c.nama)}`).join(' · ')}</p>`) : ''}`;
+    }
+
+    // ===== Jana Fail: Analisis Tahunan & e-Tempahan (PDF + Excel) =====
+    function janaAnalisisInit() {
+      const kini = mytTodayStr();
+      const thnSel = document.getElementById('jn-at-tahun');
+      if (thnSel && !thnSel.options.length) {
+        const ada = new Set((adminMovementData || []).map(r => Number(String(r.tarikh || '').slice(0, 4))).filter(y => y > 2000));
+        ada.add(Number(kini.slice(0, 4)));
+        const senarai = [...ada].sort((a, b) => b - a);
+        thnSel.innerHTML = senarai.map(y => `<option value="${y}" ${y === Number(kini.slice(0, 4)) ? 'selected' : ''}>${y}</option>`).join('');
+        const tpThn = document.getElementById('jn-tp-tahun');
+        const tpSenarai = [...new Set([...senarai, Number(kini.slice(0, 4)) + 1])].sort((a, b) => b - a);
+        tpThn.innerHTML = tpSenarai.map(y => `<option value="${y}" ${y === Number(kini.slice(0, 4)) ? 'selected' : ''}>${y}</option>`).join('');
+        document.getElementById('jn-at-sektor').innerHTML = '<option value="">Semua sektor</option>' + JANA_SEKTORS.map(s => `<option value="${s}">${s}</option>`).join('');
+        document.getElementById('jn-at-bulan').value = kini.slice(0, 7);
+        document.getElementById('jn-at-minggu').value = kini;
+        document.getElementById('jn-tp-bulan').value = kini.slice(0, 7);
+        document.getElementById('jn-tp-dari').value = kini.slice(0, 8) + '01';
+        document.getElementById('jn-tp-hingga').value = kini;
+      }
+    }
+    async function janaAtData() {
+      const tahun = document.getElementById('jn-at-tahun').value, sektor = document.getElementById('jn-at-sektor').value;
+      const q = atParamTempoh(document.getElementById('jn-at-tempoh').value, tahun, document.getElementById('jn-at-bulan').value, document.getElementById('jn-at-minggu').value);
+      const d = await lpAdminGet(`/admin/analisis-tahunan?${q}&sektor=${encodeURIComponent(sektor)}`);
+      const ada = AT_KUNCI.some(k => d.jumlah[k]);
+      if (!ada) throw new Error(`Tiada rekod pergerakan bagi ${d.label}${sektor ? ` (sektor ${sektor})` : ''}.`);
+      return d;
+    }
+    function janaAtUi() {
+      const t = document.getElementById('jn-at-tempoh').value;
+      ['tahun', 'bulan', 'minggu'].forEach(k => { document.getElementById(`jn-at-${k}-w`).style.display = k === t ? '' : 'none'; });
+    }
+    async function janaAtPdf() {
+      const w = lpBukaTetingkap();
+      if (!w) return;
+      try {
+        const d = await janaAtData();
+        lpTetingkapTunggu(w);
+        const mahuAi = document.getElementById('jn-at-ai').checked;
+        const ai = mahuAi ? await lpAiUntukPdf('tahunan', atKonteks(d), atAiBahagian(d)) : null;
+        if (mahuAi && !ai) showToast('Penerangan AI tidak tersedia; PDF dijana tanpanya.', 'error');
+        lpCetak(`Analisis Pergerakan Pegawai · ${d.label}`, `${d.sektor ? `Sektor ${d.sektor}` : 'Semua sektor'} · ${d.dari} hingga ${d.hingga}`, atLaporanHtml(d, ai), w);
+      } catch (e) { w.close(); showToast(e.message.startsWith('HTTP') ? 'Gagal menjana laporan.' : e.message, 'error'); }
+    }
+    async function janaAtExcel() {
+      try {
+        const d = await janaAtData();
+        const nama = d.tempoh === 'tahun' ? d.tahun : d.tempoh === 'bulan' ? d.dari.slice(0, 7) : `minggu_${d.dari}`;
+        await xlsxDownload(atBinaWorkbook(d), `Analisis_Pergerakan_${nama}${d.sektor ? '_' + d.sektor : ''}.xlsx`);
+      } catch (e) { showToast(e.message.startsWith('HTTP') ? 'Gagal menjana laporan.' : e.message, 'error'); }
+    }
+
+    function janaTpUi() {
+      const t = document.getElementById('jn-tp-tempoh').value;
+      document.getElementById('jn-tp-bulan-w').style.display = t === 'bulan' ? '' : 'none';
+      document.getElementById('jn-tp-tahun-w').style.display = t === 'tahun' ? '' : 'none';
+      document.getElementById('jn-tp-dari-w').style.display = t === 'julat' ? '' : 'none';
+      document.getElementById('jn-tp-hingga-w').style.display = t === 'julat' ? '' : 'none';
+    }
+    function janaTpJulat() {
+      const t = document.getElementById('jn-tp-tempoh').value;
+      if (t === 'tahun') { const y = document.getElementById('jn-tp-tahun').value; return { from: `${y}-01-01`, to: `${y}-12-31`, label: `Tahun ${y}`, fail: y }; }
+      if (t === 'julat') {
+        let from = document.getElementById('jn-tp-dari').value, to = document.getElementById('jn-tp-hingga').value || from;
+        if (!from) return null;
+        if (to < from) [from, to] = [to, from];
+        return { from, to, label: from === to ? tpDate(from) : `${tpDate(from)} – ${tpDate(to)}`, fail: `${from}_${to}` };
+      }
+      const ym = document.getElementById('jn-tp-bulan').value;
+      if (!/^\d{4}-\d{2}$/.test(ym)) return null;
+      const { from, to } = tpMonthRange(ym);
+      return { from, to, label: `${TP_BULAN[+ym.slice(5, 7) - 1]} ${ym.slice(0, 4)}`, fail: ym };
+    }
+    async function janaTpData() {
+      const j = janaTpJulat();
+      if (!j) throw new Error('Sila pilih tempoh.');
+      const jenis = document.getElementById('jn-tp-jenis').value;
+      const hasil = await tpAmbilAnalisis(j.from, j.to, (id, jn) => !jenis || jn === jenis);
+      if (!hasil.kini.jumlahSemua) throw new Error(`Tiada tempahan${jenis ? ' ' + TP_JENIS[jenis].label.toLowerCase() : ''} bagi ${j.label}.`);
+      return { ...hasil, j, jenis, labelLepas: tpLabelLepas(hasil.lepasJ) };
+    }
+    async function janaTpPdf() {
+      const w = lpBukaTetingkap();
+      if (!w) return;
+      try {
+        const h = await janaTpData();
+        const mahuAi = document.getElementById('jn-tp-ai').checked;
+        if (mahuAi) lpTetingkapTunggu(w);
+        const ai = mahuAi ? await lpAiUntukPdf('tempahan', `Tempoh: ${h.j.label}; aset: ${h.jenis ? TP_JENIS[h.jenis].label : 'semua'}`, tpAiBahagian(h.kini, h.lepas, h.labelLepas)) : null;
+        if (mahuAi && !ai) showToast('Penerangan AI tidak tersedia; PDF dijana tanpanya.', 'error');
+        lpCetak('Analisis e-Tempahan', `${h.j.label} · ${h.jenis ? TP_JENIS[h.jenis].label : 'Semua aset'}`,
+          (ai ? LP_AI_NOTA : '') + tpAnalisisHtml(h.kini, h.lepas, h.labelLepas, null, ai) + lpSek('Senarai tempahan', tpSenaraiHtml(h.kini), `${h.kini.jumlahSemua} tempahan termasuk yang dibatalkan`), w);
+      } catch (e) { w.close(); showToast(e.message || 'Gagal menjana laporan.', 'error'); }
+    }
+    async function janaTpExcel() {
+      try {
+        const h = await janaTpData();
+        await xlsxDownload(tpBinaWorkbook(h.kini, h.lepas, h.j.label, h.labelLepas), `Analisis_eTempahan_${h.j.fail}${h.jenis ? '_' + h.jenis : ''}.xlsx`);
+      } catch (e) { showToast(e.message || 'Gagal menjana laporan.', 'error'); }
     }
 
     // ===== Takwim Cuti Umum (admin): baca dokumen dengan AI, semak, sahkan =====
@@ -6745,100 +7674,8 @@
       }
     }
 
-    // --- Trend pergerakan bulanan (6 bulan lepas) ---
-    function renderMonthlyTrend() {
-      const container = document.getElementById('admin-monthly-trend');
-      if (!container) return;
-      const months = [];
-      const now = new Date();
-      for (let i = 5; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-        const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
-        const label = d.toLocaleDateString('ms-MY', { month: 'short', year: '2-digit' });
-        months.push({ key, label, count: 0 });
-      }
-      adminStatRecords().forEach(r => {
-        const m = r.tarikh ? r.tarikh.slice(0, 7) : '';
-        const found = months.find(x => x.key === m);
-        if (found) found.count++;
-      });
-      const max = Math.max(...months.map(m => m.count), 1);
-      const total = months.reduce((s, m) => s + m.count, 0);
-      const colors = ['#1d4ed8','#16a34a','#d97706','#7c3aed','#0891b2','#db2777'];
-      container.innerHTML = months.map((m, i) => {
-        const pct = Math.round(m.count / max * 100);
-        const color = colors[i % colors.length];
-        return `<div class="tj-card" style="--fill:${pct}%;--clr:${color};--clr-bg:${color}1a;">
-          <div class="tj-fill"></div><div class="tj-dot"></div>
-          <div class="tj-name">${m.label}</div>
-          <div class="tj-num">${m.count}</div>
-          <div class="tj-pct">${total > 0 ? Math.round(m.count/total*100) : 0}%</div>
-        </div>`;
-      }).join('');
-    }
 
-    // --- Pie chart: jenis pergerakan mengikut tujuan ---
-    function renderTujuanPie() {
-      const container = document.getElementById('admin-tujuan-pie');
-      if (!container) return;
-      const PIE_COLORS = ['#1d4ed8','#16a34a','#d97706','#7c3aed','#0891b2','#db2777','#0e9488','#ea580c','#4f46e5','#0284c7'];
-      const counts = {};
-      adminStatRecords().forEach(r => { if (r.tujuan) counts[r.tujuan] = (counts[r.tujuan]||0)+1; });
-      const sorted = Object.entries(counts).sort((a,b)=>b[1]-a[1]);
-      const total = sorted.reduce((s,[,v])=>s+v,0);
-      if (!sorted.length) { container.innerHTML=`<div class="detail-empty">${t('empty.data')}</div>`; return; }
 
-      const SIZE=220, cx=SIZE/2, cy=SIZE/2, r=SIZE*0.38, ir=SIZE*0.22;
-      let ang=-Math.PI/2;
-      const slices = sorted.slice(0,8).map(([lbl,val],i) => {
-        const c=PIE_COLORS[i%PIE_COLORS.length];
-        const sw=(val/total)*2*Math.PI;
-        const x1=cx+r*Math.cos(ang),y1=cy+r*Math.sin(ang);
-        ang+=sw;
-        const x2=cx+r*Math.cos(ang),y2=cy+r*Math.sin(ang);
-        const la=sw>Math.PI?1:0;
-        const ix1=cx+ir*Math.cos(ang),iy1=cy+ir*Math.sin(ang);
-        const ix2=cx+ir*Math.cos(ang-sw),iy2=cy+ir*Math.sin(ang-sw);
-        return {lbl,val,c,path:`M${x1},${y1} A${r},${r},0,${la},1,${x2},${y2} L${ix1},${iy1} A${ir},${ir},0,${la},0,${ix2},${iy2} Z`,pct:Math.round(val/total*100)};
-      });
-
-      const legend = slices.map(s=>`<div style="display:flex;align-items:center;gap:6px;font-size:0.72rem;margin-bottom:3px;">
-        <span style="width:10px;height:10px;border-radius:2px;background:${s.c};flex-shrink:0;"></span>
-        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${s.lbl}</span>
-        <b style="color:${s.c};min-width:28px;text-align:right;">${s.pct}%</b>
-      </div>`).join('');
-
-      container.innerHTML=`
-        <svg width="${SIZE}" height="${SIZE}" viewBox="0 0 ${SIZE} ${SIZE}" style="display:block;margin:0 auto 0.5rem;">
-          ${slices.map(s=>`<path d="${s.path}" fill="${s.c}" stroke="var(--bg-card,#fff)" stroke-width="2"/>`).join('')}
-          <text x="${cx}" y="${cy+5}" text-anchor="middle" font-size="15" font-weight="800" fill="var(--text-main,#1e293b)">${total}</text>
-          <text x="${cx}" y="${cy+18}" text-anchor="middle" font-size="8" fill="var(--text-muted,#64748b)">rekod</text>
-        </svg>
-        <div style="width:100%;">${legend}</div>`;
-    }
-
-    // --- Top 5 destinasi ---
-    function renderTopDestinations() {
-      const container = document.getElementById('admin-top-destinations');
-      if (!container) return;
-      const counts = {};
-      adminStatRecords().forEach(r => { if (r.destinasi) counts[r.destinasi] = (counts[r.destinasi] || 0) + 1; });
-      const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
-      if (!top.length) { container.innerHTML = `<div class="detail-empty">${t('empty.data')}</div>`; return; }
-      const max = top[0][1];
-      const total = Object.values(counts).reduce((s, v) => s + v, 0);
-      const colors = ['#1d4ed8','#16a34a','#d97706','#7c3aed','#0891b2'];
-      container.innerHTML = top.map(([dest, count], i) => {
-        const pct = Math.round(count / max * 100);
-        const color = colors[i];
-        return `<div class="tj-card" style="--fill:${pct}%;--clr:${color};--clr-bg:${color}1a;">
-          <div class="tj-fill"></div><div class="tj-dot"></div>
-          <div class="tj-name" title="${escapeHtml(dest)}">${escapeHtml(dest)}</div>
-          <div class="tj-num">${count}</div>
-          <div class="tj-pct">${Math.round(count/total*100)}%</div>
-        </div>`;
-      }).join('');
-    }
 
     // --- Pegawai tiada rekod ---
     let adminBelumCount = null;
@@ -6888,85 +7725,7 @@
       } catch(e) { container.innerHTML = '<div class="detail-empty">Gagal memuatkan.</div>'; }
     }
 
-    // --- Analisis hari dalam seminggu ---
-    function renderDayOfWeek() {
-      const container = document.getElementById('admin-day-of-week');
-      if (!container) return;
-      const days = ['Ahad', t('dow.1'), t('dow.2'), t('dow.3'), t('dow.4'), t('dow.5'), 'Sabtu'];
-      const counts = [0,0,0,0,0,0,0];
-      adminStatRecords().forEach(r => {
-        if (!r.tarikh) return;
-        const parts = r.tarikh.split('-');
-        if (parts.length !== 3) return;
-        const d = new Date(+parts[0], +parts[1]-1, +parts[2]);
-        counts[d.getDay()]++;
-      });
-      const workdays = [1,2,3,4,5];
-      const max = Math.max(...workdays.map(i => counts[i]), 1);
-      const total = workdays.reduce((s, i) => s + counts[i], 0);
-      const colors = ['#1d4ed8','#16a34a','#d97706','#7c3aed','#0891b2'];
-      container.innerHTML = workdays.map((dayIdx, i) => {
-        const count = counts[dayIdx];
-        const pct = Math.round(count / max * 100);
-        const color = colors[i];
-        return `<div class="tj-card" style="--fill:${pct}%;--clr:${color};--clr-bg:${color}1a;">
-          <div class="tj-fill"></div><div class="tj-dot"></div>
-          <div class="tj-name">${days[dayIdx]}</div>
-          <div class="tj-num">${count}</div>
-          <div class="tj-pct">${total > 0 ? Math.round(count/total*100) : 0}%</div>
-        </div>`;
-      }).join('');
-    }
 
-    // --- Pecahan tujuan per sektor ---
-    function renderTujuanPerSektor() {
-      const container = document.getElementById('admin-tujuan-per-sektor');
-      if (!container) return;
-      const SEKTORS = ['SPr','SPb','SPbM','SP','SPS','SPP','SPsK','PTIS'];
-      const COLORS = ['#1d4ed8','#16a34a','#d97706','#7c3aed','#0891b2','#db2777','#dc2626'];
-      const data = {};
-      SEKTORS.forEach(s => { data[s] = {}; });
-      adminStatRecords().forEach(r => {
-        if (!r.sektor || !r.tujuan || !data[r.sektor]) return;
-        data[r.sektor][r.tujuan] = (data[r.sektor][r.tujuan] || 0) + 1;
-      });
-      const TOP_N = 5;
-      container.innerHTML = SEKTORS.map((s, si) => {
-        const entries = Object.entries(data[s]).sort((a, b) => b[1] - a[1]);
-        if (!entries.length) return '';
-        const sMax = entries[0][1];
-        const color = COLORS[si % COLORS.length];
-        const uid = 'tjs-' + s;
-        const mkBar = ([tujuan, count]) => {
-          const pct = Math.round(count / sMax * 100);
-          return `<div class="tj-card" style="--fill:${pct}%;--clr:${color};--clr-bg:${color}1a;padding:7px 12px;">
-            <div class="tj-fill"></div><div class="tj-dot" style="width:7px;height:7px;"></div>
-            <div class="tj-name" style="font-size:0.75rem;" title="${escapeHtml(tujuan)}">${escapeHtml(tujuan)}</div>
-            <div class="tj-num" style="font-size:0.8rem;">${count}</div>
-          </div>`;
-        };
-        const topBars = entries.slice(0, TOP_N).map(mkBar).join('');
-        const restBars = entries.slice(TOP_N).map(mkBar).join('');
-        const hasMore = entries.length > TOP_N;
-        const toggleBtn = hasMore ? `
-          <button onclick="(function(btn){
-            var rest=btn.closest('.tjs-wrap').querySelector('.tjs-rest');
-            var expanded=rest.style.display!=='none';
-            rest.style.display=expanded?'none':'flex';
-            btn.textContent=expanded?'Lihat semua (${entries.length - TOP_N} lagi) ▾':'Sembunyikan ▴';
-          })(this)" style="margin:6px 12px 10px;background:none;border:none;color:${color};font-size:0.75rem;font-weight:600;cursor:pointer;text-align:left;padding:0;">Lihat semua (${entries.length - TOP_N} lagi) ▾</button>` : '';
-        return `<div style="border:1px solid var(--border-color);border-radius:10px;overflow:hidden;" class="tjs-wrap">
-          <div style="padding:10px 14px;background:${color}0f;border-bottom:1px solid var(--border-color);display:flex;align-items:center;gap:8px;">
-            <span style="width:10px;height:10px;border-radius:50%;background:${color};display:inline-block;"></span>
-            <span style="font-size:0.82rem;font-weight:700;color:var(--text-main);">${s}</span>
-            <span style="font-size:0.75rem;color:var(--text-muted);margin-left:auto;">${entries.reduce((a,[,c])=>a+c,0)} rekod</span>
-          </div>
-          <div style="padding:10px;display:flex;flex-direction:column;gap:4px;">${topBars}</div>
-          <div class="tjs-rest" style="padding:0 10px;display:none;flex-direction:column;gap:4px;">${restBars}</div>
-          ${toggleBtn}
-        </div>`;
-      }).filter(Boolean).join('') || `<div class="detail-empty">${t('empty.data')}</div>`;
-    }
 
     // --- Urus sebarang rekod (admin boleh padam rekod sesiapa sahaja) ---
     let adminRecordFilterSektor = '';
@@ -7221,13 +7980,6 @@
     async function refreshAdminData() {
       await loadAllMovementsForAdmin();
       renderAdminSummaryCards();
-      renderMonthlyTrend();
-      renderTujuanPie();
-      renderTopDestinations();
-      renderDayOfWeek();
-      renderTujuanPerSektor();
-      renderUserStats();
-      renderSectorAnalysis();
       renderAdminRecordsTable();
       renderInactiveStaff();
       renderAuditLog();
@@ -7252,32 +8004,6 @@
       await refreshAdminData();
     }
 
-    // --- Analisis Per Sektor ---
-    function renderSectorAnalysis() {
-      const container = document.getElementById('admin-sector-breakdown');
-      if (!container) return;
-      const SEKTORS = ['SPr','SPb','SPbM','SP','SPS','SPP','SPsK','PTIS'];
-      const counts = {};
-      SEKTORS.forEach(s => counts[s] = 0);
-      adminStatRecords().forEach(r => { if (r.sektor && counts[r.sektor] !== undefined) counts[r.sektor]++; });
-      const max = Math.max(...Object.values(counts), 1);
-      const total = Object.values(counts).reduce((a,b) => a+b, 0);
-      const COLORS = ['#1d4ed8','#16a34a','#d97706','#7c3aed','#0891b2','#db2777','#0e9488'];
-
-      container.innerHTML = SEKTORS.map((s, i) => {
-        const count = counts[s];
-        const pct = total > 0 ? Math.round(count/total*100) : 0;
-        const barW = Math.round(count/max*100);
-        const color = COLORS[i % COLORS.length];
-        return `<div class="tj-card" style="--fill:${barW}%;--clr:${color};--clr-bg:${color}1a;cursor:pointer;" onclick="setAdminSectorFilter('${s}')">
-          <div class="tj-fill"></div>
-          <div class="tj-dot"></div>
-          <div class="tj-name" title="${s}">${s}</div>
-          <div class="tj-num">${count}</div>
-          <div class="tj-pct">${pct}%</div>
-        </div>`;
-      }).join('');
-    }
 
     function setAdminSectorFilter(sektor) {
       const el = document.getElementById('admin-sector-filter');

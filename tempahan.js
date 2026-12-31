@@ -1077,19 +1077,6 @@ function tpMonthRange(ym) {
 }
 const tpMs = dt => Date.parse(dt + ':00Z');
 
-function tpBars(containerId, entries, max = 6) {
-  const el = document.getElementById(containerId);
-  const top = entries.filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, max);
-  if (!top.length) { el.innerHTML = '<div class="tp-empty">Tiada data.</div>'; return; }
-  const peak = top[0][1];
-  const total = entries.reduce((s, [, v]) => s + v, 0);
-  const colors = ['#1d4ed8', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777'];
-  el.innerHTML = top.map(([k, v], i) => `<div class="tj-card" style="--fill:${Math.round(v / peak * 100)}%;--clr:${colors[i % colors.length]};--clr-bg:${colors[i % colors.length]}1a;">
-    <div class="tj-fill"></div><div class="tj-dot"></div>
-    <div class="tj-name" title="${tpEsc(k)}">${tpEsc(k)}</div><div class="tj-num">${v}</div>
-    <div class="tj-pct">${Math.round(v / total * 100)}%</div></div>`).join('');
-}
-
 // Penapis analisis: tempoh (hari / minggu / bulan / tahun / julat dari–hingga) dan bilik (boleh pilih lebih daripada satu)
 const TP_BULAN = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
 tp.an = { period: 'bulan', anchor: null, bilik: null }; // bilik: null = semua, atau Set id aset
@@ -1168,109 +1155,473 @@ function tpAnRenderBilik() {
   document.getElementById('tp-an-bilik').innerHTML = '<span class="tp-label-inline">Bilik:</span>' +
     chip('*', 'Semua', !tp.an.bilik) + list.map(a => chip(a.id, a.nama, pilih(a.id))).join('');
 }
-// Bar mengikut susunan asal (cth. trend bulanan), tidak diisih mengikut nilai
-function tpBarsOrdered(containerId, entries) {
-  const el = document.getElementById(containerId);
-  const peak = Math.max(1, ...entries.map(([, v]) => v));
-  const total = entries.reduce((s2, [, v]) => s2 + v, 0);
-  el.innerHTML = total ? entries.map(([k, v]) => `<div class="tj-card" style="--fill:${Math.round(v / peak * 100)}%;--clr:#1d4ed8;--clr-bg:#1d4ed81a;">
-    <div class="tj-fill"></div><div class="tj-dot"></div>
-    <div class="tj-name">${tpEsc(k)}</div><div class="tj-num">${v}</div>
-    <div class="tj-pct">${Math.round(v / total * 100)}%</div></div>`).join('') : '<div class="tp-empty">Tiada data.</div>';
+// ── Pengiraan analisis e-Tempahan (dikongsi oleh paparan, PDF dan Excel) ──
+// Waktu bekerja untuk kadar penggunaan: Isnin–Jumaat 07:30–17:00
+const TP_AN_JAM = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16]; // slot jam bagi peta waktu sibuk
+const TP_AN_WARNA = { bilik: '#1d4ed8', kenderaan: '#16a34a', bot: '#0891b2' };
+const tpHariKerja = (from, to) => {
+  const out = [];
+  for (let d = from; d <= to; d = tpAddDays(d, 1)) if (tpDow(d) >= 1 && tpDow(d) <= 5) out.push(d);
+  return out;
+};
+// Tempoh perbandingan: bulan penuh → bulan sebelumnya (sama bilangan bulan); selain itu → tempoh sama panjang sebelumnya
+function tpJulatLepas(from, to) {
+  const akhirBulan = ds => tpAddDays(new Date(Date.UTC(+ds.slice(0, 4), +ds.slice(5, 7), 1)).toISOString().slice(0, 10), -1);
+  if (from.slice(8) === '01' && to === akhirBulan(to)) {
+    const nBulan = (+to.slice(0, 4) - +from.slice(0, 4)) * 12 + (+to.slice(5, 7) - +from.slice(5, 7)) + 1;
+    const mula = new Date(Date.UTC(+from.slice(0, 4), +from.slice(5, 7) - 1 - nBulan, 1)).toISOString().slice(0, 10);
+    return { from: mula, to: tpAddDays(from, -1) };
+  }
+  const n = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+  return { from: tpAddDays(from, -n), to: tpAddDays(from, -1) };
+}
+// Pasukan Teknikal: pelantikan, pengesahan, persediaan dan agihan tugasan (ketua + ahli)
+function tpKiraTeknikal(rows, ptList, jamB, kini) {
+  const perlu = rows.filter(b => b.aset_jenis === 'bilik' && b.perlu_teknikal);
+  const dilantik = perlu.filter(b => b.pegawai_teknikal);
+  const disahkan = dilantik.filter(b => b.teknikal_disahkan_at);
+  const jamAntara = (a, b) => (a && b) ? (Date.parse(b) - Date.parse(a)) / 3600000 : null;
+  const purata = a => { const x = a.filter(v => v != null && v >= 0); return x.length ? x.reduce((t, v) => t + v, 0) / x.length : null; };
+  const selesai = dilantik.filter(b => b.tamat <= kini && tpSediaKira(b).jumlah);
+  const peg = new Map();
+  const tambah = (email, nama, sektor) => {
+    const k = String(email || nama || '').toLowerCase();
+    if (!k) return null;
+    if (!peg.has(k)) peg.set(k, { nama: nama || email, sektor: sektor || '', ketua: 0, ahli: 0, jam: 0, disahkan: 0, belum: 0, _sahkan: [] });
+    const e = peg.get(k);
+    if (nama && (!e.nama || e.nama === email)) e.nama = nama;
+    if (sektor && !e.sektor) e.sektor = sektor;
+    return e;
+  };
+  for (const p of ptList || []) if (!p.nyahaktif_at) tambah(p.email, p.nama, p.sektor);
+  for (const b of dilantik) {
+    const k = tambah(b.pegawai_teknikal, b.pegawai_teknikal_nama, '');
+    k.ketua++; k.jam += jamB(b);
+    if (b.teknikal_disahkan_at) { k.disahkan++; k._sahkan.push(jamAntara(b.teknikal_dilantik_at || b.memo_dihantar_at, b.teknikal_disahkan_at)); } else k.belum++;
+    for (const m of b.ahli || []) {
+      const e = tambah(m.email, m.nama, m.sektor);
+      if (!e) continue;
+      e.ahli++; e.jam += jamB(b);
+      if (m.disahkan_at) { e.disahkan++; e._sahkan.push(jamAntara(b.teknikal_dilantik_at || m.memo_dihantar_at, m.disahkan_at)); } else e.belum++;
+    }
+  }
+  const pegawai = [...peg.values()].map(({ _sahkan, ...e }) => ({ ...e, tugasan: e.ketua + e.ahli, jam: Math.round(e.jam * 10) / 10, purataSahkan: purata(_sahkan) }))
+    .sort((a, b) => b.tugasan - a.tugasan || b.jam - a.jam || a.nama.localeCompare(b.nama));
+  return {
+    perlu: perlu.length, dilantik: dilantik.length, belumDilantik: perlu.length - dilantik.length,
+    disahkan: disahkan.length, belumDisahkan: dilantik.length - disahkan.length,
+    memo: dilantik.filter(b => b.memo_dihantar_at).length,
+    ahliTambahan: dilantik.reduce((t, b) => t + (b.ahli || []).length, 0),
+    purataLantik: purata(dilantik.map(b => jamAntara(b.created_at, b.teknikal_dilantik_at || b.memo_dihantar_at))),
+    purataSahkan: purata(disahkan.map(b => jamAntara(b.teknikal_dilantik_at || b.memo_dihantar_at, b.teknikal_disahkan_at))),
+    persediaanSelesai: selesai.length, persediaanLengkap: selesai.filter(b => { const k = tpSediaKira(b); return k.siap >= k.jumlah; }).length,
+    pegawai,
+    bantuan: (() => { const m = new Map(); for (const b of perlu) { const t = String(b.bantuan_teknikal || '').replace(/\s+/g, ' ').trim(); if (t) { const k = t.toLowerCase(); const e = m.get(k) || { nama: t, n: 0 }; e.n++; m.set(k, e); } } return [...m.values()].sort((a, b) => b.n - a.n).slice(0, 8); })(),
+  };
+}
+function tpKiraAnalisis(semua, from, to, asetList, ptList) {
+  const t0 = tpMs(from + 'T00:00'), t1 = tpMs(tpAddDays(to, 1) + 'T00:00');
+  const all = semua.filter(b => tpMs(b.mula) < t1 && tpMs(b.tamat) > t0);
+  const rows = all.filter(b => b.status === 'aktif');
+  const batal = all.filter(b => b.status !== 'aktif');
+  const hariKerja = tpHariKerja(from, to);
+  const jamB = b => Math.max(0, Math.min(tpMs(b.tamat), t1) - Math.max(tpMs(b.mula), t0)) / 3600000;
+  const kerjaMin = b => hariKerja.reduce((s, d) => {
+    const m = Math.max(tpMs(b.mula), tpMs(d + 'T07:30')), e = Math.min(tpMs(b.tamat), tpMs(d + 'T17:00'));
+    return s + (e > m ? (e - m) / 60000 : 0);
+  }, 0);
+  const capMin = hariKerja.length * 570;
+  const kumpul = (list, kunci, extra) => {
+    const m = new Map();
+    for (const b of list) {
+      const k = kunci(b);
+      if (!k) continue;
+      const e = m.get(k.id) || { nama: k.nama, sub: k.sub || '', n: 0, jam: 0 };
+      e.n++; e.jam += jamB(b);
+      if (extra) extra(e, b);
+      m.set(k.id, e);
+    }
+    return [...m.values()].map(e => ({ ...e, jam: Math.round(e.jam * 10) / 10 })).sort((a, b) => b.n - a.n || b.jam - a.jam || a.nama.localeCompare(b.nama));
+  };
+  const teks = v => String(v || '').replace(/\s+/g, ' ').trim();
+
+  // Aset: yang aktif dalam jenis dibuka, atau ada tempahan dalam tempoh
+  const ada = new Set(all.map(b => b.aset_id));
+  const aset = asetList.filter(a => ada.has(a.id) || a.status !== 'tidak_aktif').map(a => {
+    const r = rows.filter(b => b.aset_id === a.id);
+    const min = r.reduce((s, b) => s + kerjaMin(b), 0);
+    return { id: a.id, nama: a.nama, jenis: a.jenis, n: r.length, jam: Math.round(r.reduce((s, b) => s + jamB(b), 0) * 10) / 10,
+      pct: capMin ? Math.round(min / capMin * 100) : 0, batal: batal.filter(b => b.aset_id === a.id).length, _min: min };
+  }).sort((x, y) => TP_JENIS_SUSUN.indexOf(x.jenis) - TP_JENIS_SUSUN.indexOf(y.jenis) || y.pct - x.pct || y.n - x.n);
+  const bilikAset = aset.filter(a => a.jenis === 'bilik');
+  const kadarBilik = bilikAset.length && capMin ? Math.round(bilikAset.reduce((s, a) => s + a._min, 0) / (capMin * bilikAset.length) * 100) : null;
+
+  const jenis = TP_JENIS_SUSUN.map(j => {
+    const r = rows.filter(b => b.aset_jenis === j);
+    return { jenis: j, nama: TP_JENIS[j].label, n: r.length, jam: Math.round(r.reduce((s, b) => s + jamB(b), 0) * 10) / 10 };
+  }).filter(x => x.n || aset.some(a => a.jenis === x.jenis));
+
+  // Peta waktu sibuk: bilangan tempahan yang sedang berjalan bagi setiap slot jam (Isnin–Jumaat)
+  const heat = [1, 2, 3, 4, 5].map(() => TP_AN_JAM.map(() => 0));
+  for (const b of rows) {
+    for (const d of hariKerja) {
+      const r = heat[tpDow(d) - 1];
+      TP_AN_JAM.forEach((h, i) => {
+        const s = tpMs(`${d}T${String(h).padStart(2, '0')}:${h === 7 ? '30' : '00'}`), e = tpMs(`${d}T${String(h + 1).padStart(2, '0')}:00`);
+        if (tpMs(b.mula) < e && tpMs(b.tamat) > s) r[i]++;
+      });
+    }
+  }
+
+  // Trend: harian bagi tempoh ≤ 62 hari, selain itu bulanan
+  const nHari = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+  const trend = [];
+  if (nHari <= 62) {
+    for (let d = from; d <= to; d = tpAddDays(d, 1)) trend.push({ nama: `${tpDate(d).slice(0, 5)} ${TP_HARI[tpDow(d)].slice(0, 3)}`, n: rows.filter(b => b.mula.slice(0, 10) === d).length, minggu: tpDow(d) === 0 || tpDow(d) === 6 });
+  } else {
+    for (let m = from.slice(0, 7); m <= to.slice(0, 7) && trend.length < 36;) {
+      trend.push({ nama: `${TP_BULAN[+m.slice(5, 7) - 1].slice(0, 3)} ${m.slice(0, 4)}`, n: rows.filter(b => b.mula.slice(0, 7) === m).length });
+      m = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)).toISOString().slice(0, 7);
+    }
+  }
+
+  const tempohJam = rows.map(b => (tpMs(b.tamat) - tpMs(b.mula)) / 3600000).filter(x => x > 0);
+  const awalHari = rows.map(b => (tpMs(b.mula) - (Date.parse(b.created_at) + 8 * 3600000)) / 86400000).filter(x => x >= 0);
+  const purata = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+  const bukanBilik = rows.filter(b => b.aset_jenis !== 'bilik');
+  const bilik = rows.filter(b => b.aset_jenis === 'bilik');
+  const alat = new Map();
+  for (const b of bilik) {
+    for (const x of [...(Array.isArray(b.peralatan) ? b.peralatan : []), ...(teks(b.peralatan_lain) ? ['Lain-lain'] : [])]) {
+      const k = teks(x);
+      if (k) alat.set(k, (alat.get(k) || 0) + 1);
+    }
+  }
+  return {
+    from, to, hariKerja: hariKerja.length,
+    jumlah: rows.length, batal: batal.length, jumlahSemua: all.length,
+    kadarBatal: all.length ? Math.round(batal.length / all.length * 100) : 0,
+    jam: Math.round(rows.reduce((s, b) => s + jamB(b), 0) * 10) / 10,
+    kadarBilik,
+    purataTempoh: purata(tempohJam), purataAwal: purata(awalHari),
+    pengguna: new Set(rows.map(b => String(b.nama || b.email).trim().toLowerCase())).size,
+    aset: aset.map(({ _min, ...a }) => a), jenis, heat, trend, trendHarian: nHari <= 62,
+    sektor: kumpul(rows, b => ({ id: b.sektor || '-', nama: b.sektor || '-' })),
+    penggunaTop: kumpul(rows, b => ({ id: String(b.nama || b.email).trim().toLowerCase(), nama: b.nama || b.email, sub: b.sektor || '' })).slice(0, 10),
+    tujuan: kumpul(rows, b => teks(b.tujuan) && ({ id: teks(b.tujuan).toLowerCase(), nama: teks(b.tujuan) })).slice(0, 10),
+    sebabBatal: kumpul(batal, b => { const s = teks(b.sebab_batal) || 'Tiada sebab dinyatakan'; return { id: s.toLowerCase(), nama: s }; }),
+    destinasi: kumpul(bukanBilik, b => teks(b.destinasi) && ({ id: teks(b.destinasi).toUpperCase(), nama: teks(b.destinasi) })).slice(0, 10),
+    perjalanan: bukanBilik.length,
+    penumpang: bukanBilik.reduce((s, b) => s + (Number(b.penumpang) || 0), 0),
+    mod: kumpul(bilik, b => b.mod_program && ({ id: b.mod_program, nama: TP_MOD[b.mod_program] || b.mod_program })),
+    peralatan: [...alat.entries()].map(([nama, n]) => ({ nama, n })).sort((a, b) => b.n - a.n || a.nama.localeCompare(b.nama)),
+    teknikal: bilik.filter(b => b.perlu_teknikal).length, bilik: bilik.length,
+    tek: tpKiraTeknikal(rows, ptList, jamB, tpNowDt()),
+    senarai: all,
+  };
+}
+const tpJamFmt = h => h == null ? '-' : h < 1 ? `${Math.round(h * 60)} minit` : `${Math.round(h * 10) / 10} jam`;
+const tpHariFmt = h => h == null ? '-' : `${h.toFixed(1)} hari`;
+
+// HTML analisis (komponen lp* daripada index.html) — digunakan dalam paparan dan PDF
+const tpE = v => escapeHtml(String(v ?? ''));
+// Ringkasan angka bagi setiap panel — dihantar kepada AI untuk penerangan
+function tpAiBahagian(d, lepas, L) {
+  const lp = lepas || {};
+  const t = d.tek;
+  let hMax = 0, hPos = null;
+  d.heat.forEach((row, i) => row.forEach((n, j) => { if (n > hMax) { hMax = n; hPos = [i, j]; } }));
+  const b = [
+    { kunci: 'aset', tajuk: 'Penggunaan aset & masa', data: {
+      jumlahTempahan: d.jumlah, tempohLepas: { label: L, jumlah: lp.jumlah, kadarBilik: lp.kadarBilik }, jam: d.jam, kadarPenggunaanBilikPeratus: d.kadarBilik,
+      bilik: d.aset.filter(a => a.jenis === 'bilik').map(a => ({ nama: a.nama, peratusWaktuBekerja: a.pct, tempahan: a.n, jam: a.jam })),
+      kenderaanBot: d.aset.filter(a => a.jenis !== 'bilik').map(a => ({ nama: a.nama, jenis: a.jenis, tempahan: a.n, jam: a.jam })),
+      waktuPalingSibuk: hPos ? { hari: TP_HARI[hPos[0] + 1], jam: TP_AN_JAM[hPos[1]] === 7 ? '7:30' : TP_AN_JAM[hPos[1]] + ':00', tempahanBerjalan: hMax } : null,
+      jumlahIkutHari: d.heat.map((row, i) => ({ hari: TP_HARI[i + 1], n: row.reduce((a, x) => a + x, 0) })),
+      trend: d.trend.map(x => ({ tempoh: x.nama, n: x.n })) } },
+    { kunci: 'siapa', tajuk: 'Siapa yang menempah', data: {
+      sektor: d.sektor.map(x => ({ sektor: x.nama, tempahan: x.n, jam: x.jam })), jenisAset: d.jenis.map(x => ({ jenis: x.nama, tempahan: x.n })),
+      bilanganPengguna: d.pengguna, penggunaPalingKerap: d.penggunaTop.slice(0, 5).map(x => ({ nama: x.nama, sektor: x.sub, tempahan: x.n })),
+      tujuanUtama: d.tujuan.slice(0, 6).map(x => ({ tujuan: x.nama, n: x.n })) } },
+    { kunci: 'lain', tajuk: 'Pembatalan, perjalanan & keperluan bilik', data: {
+      dibatalkan: d.batal, daripada: d.jumlahSemua, kadarBatalPeratus: d.kadarBatal, batalTempohLepas: lp.batal,
+      sebabBatal: d.sebabBatal.map(x => ({ sebab: x.nama, n: x.n })), perjalanan: d.perjalanan, penumpang: d.penumpang,
+      destinasi: d.destinasi.slice(0, 6).map(x => ({ destinasi: x.nama, n: x.n })), modBilik: d.mod.map(m => ({ mod: m.nama, n: m.n })),
+      peralatanDiminta: d.peralatan.slice(0, 6).map(x => ({ peralatan: x.nama, n: x.n })), purataTempohJam: d.purataTempoh, purataDitempahAwalHari: d.purataAwal } },
+  ];
+  if (t.perlu || t.pegawai.some(p => p.tugasan)) b.splice(2, 0, { kunci: 'teknikal', tajuk: 'Pasukan Teknikal yang dilantik', data: {
+    permintaanBantuan: t.perlu, dilantik: t.dilantik, dilantikDanDisahkan: t.disahkan, belumDisahkan: t.belumDisahkan, belumDilantik: t.belumDilantik,
+    purataJamUntukMelantik: t.purataLantik, purataJamPegawaiMengesahkan: t.purataSahkan, memoDihantar: t.memo,
+    persediaanLengkap: t.persediaanLengkap, programSelesai: t.persediaanSelesai, ahliTambahan: t.ahliTambahan,
+    agihan: t.pegawai.map(p => ({ nama: p.nama, ketua: p.ketua, ahli: p.ahli, jam: p.jam, belumDisahkan: p.belum })),
+    jenisBantuan: t.bantuan.slice(0, 6).map(x => ({ bantuan: x.nama, n: x.n })) } });
+  return b;
 }
 
-let tpAnalysisRows = [];
-let tpUtilRows = [];
-let tpAnalysisRange = null;
+// cta: senarai carta (skrin); ai: objek skrin dari lpAiDaftar (butang Jana oleh admin) atau { kunci: teks } (PDF)
+function tpAnalisisHtml(d, lepas, labelLepas, cta, ai) {
+  const lp = lepas || null, L = labelLepas;
+  const chip = (k, opt) => lp ? lpChip(d[k], lp[k], L, opt) : '';
+  const kad = [
+    lpKad('Jumlah tempahan', lpNum(d.jumlah), '', '', '#1d4ed8', { ikon: 'fa-calendar-check', subHtml: chip('jumlah') }),
+    lpKad('Jam digunakan', lpNum(d.jam), 'jam', '', '#7c3aed', { ikon: 'fa-clock', subHtml: chip('jam') }),
+    d.kadarBilik != null ? lpKad('Kadar penggunaan bilik', `${d.kadarBilik}%`, '', 'daripada waktu bekerja', '#0891b2',
+      { ikon: 'fa-door-open', subHtml: lp && lp.kadarBilik != null ? lpChip(d.kadarBilik, lp.kadarBilik, L, { mata: true, baik: 'naik' }) : '' }) : '',
+    lpKad('Dibatalkan', lpNum(d.batal), d.jumlahSemua ? `(${d.kadarBatal}%)` : '', '', '#dc2626', { ikon: 'fa-ban', subHtml: chip('batal', { baik: 'turun' }) }),
+    lpKad('Purata tempoh', tpE(tpJamFmt(d.purataTempoh)), '', 'bagi satu tempahan', '#d97706', { ikon: 'fa-hourglass-half' }),
+    lpKad('Purata ditempah awal', tpE(tpHariFmt(d.purataAwal)), '', 'sebelum tarikh guna', '#16a34a', { ikon: 'fa-calendar-plus' }),
+    lpKad('Pengguna', lpNum(d.pengguna), 'orang', '', '#0ea5e9', { ikon: 'fa-users', subHtml: chip('pengguna') }),
+  ].join('');
+  if (!d.jumlahSemua) return `<div class="lp-kpi">${kad}</div><div class="lp-kosong">Tiada tempahan dalam tempoh yang dipilih.</div>`;
+
+  // ── Rumusan dalam bahasa mudah ──
+  const r = [];
+  if (lp && lp.jumlah) {
+    const p = Math.round((d.jumlah - lp.jumlah) / lp.jumlah * 100);
+    r.push({ ikon: p >= 0 ? 'fa-arrow-trend-up' : 'fa-arrow-trend-down', clr: '#1d4ed8', html: `<b>${d.jumlah}</b> tempahan, ${p === 0 ? 'sama seperti' : `<b>${Math.abs(p)}% ${p > 0 ? 'lebih banyak' : 'lebih sedikit'}</b> berbanding`} ${tpE(L)}.` });
+  } else r.push({ ikon: 'fa-calendar-check', clr: '#1d4ed8', html: `<b>${d.jumlah}</b> tempahan aktif dalam tempoh ini.` });
+  const bilikTop = d.aset.filter(a => a.jenis === 'bilik' && a.n).sort((a, b) => b.pct - a.pct)[0];
+  if (bilikTop) r.push({ ikon: 'fa-door-open', clr: '#0891b2', html: `Bilik paling digunakan: <b>${tpE(bilikTop.nama)}</b> (${bilikTop.pct}% waktu bekerja, ${bilikTop.n} tempahan).` });
+  let hMax = 0, hPos = null;
+  d.heat.forEach((row, i) => row.forEach((n, j) => { if (n > hMax) { hMax = n; hPos = [i, j]; } }));
+  if (hPos) r.push({ ikon: 'fa-fire', clr: '#ea580c', html: `Waktu paling sibuk: <b>${TP_HARI[hPos[0] + 1]}, ${TP_AN_JAM[hPos[1]] === 7 ? '7:30' : TP_AN_JAM[hPos[1]] + ':00'}</b>. Elakkan menetapkan program baharu pada waktu ini jika boleh.` });
+  if (d.sektor[0]) r.push({ ikon: 'fa-sitemap', clr: '#7c3aed', html: `Sektor paling banyak menempah: <b>${tpE(d.sektor[0].nama)}</b> (${d.sektor[0].n} tempahan, ${Math.round(d.sektor[0].n / d.jumlah * 100)}%).` });
+  const t = d.tek;
+  if (t.perlu) {
+    r.push({ ikon: 'fa-screwdriver-wrench', clr: t.belumDilantik ? '#dc2626' : '#16a34a',
+      html: `Pasukan Teknikal: <b>${t.dilantik} daripada ${t.perlu}</b> permintaan sudah dilantik pegawai${t.belumDilantik ? `, <b>${t.belumDilantik} belum dilantik</b>` : ''}${t.belumDisahkan ? `; ${t.belumDisahkan} belum disahkan oleh pegawai` : ''}.` });
+  }
+  if (d.batal) r.push({ ikon: 'fa-ban', clr: '#dc2626', html: `<b>${d.batal}</b> tempahan dibatalkan (${d.kadarBatal}%)${d.sebabBatal[0] ? `; sebab paling kerap: ${tpE(d.sebabBatal[0].nama)}` : ''}.` });
+
+  // ── Penggunaan aset & masa ──
+  const maksHeat = Math.max(1, ...d.heat.flat());
+  const sel = n => { const a = n / maksHeat; return `<td style="background:rgba(29,78,216,${n ? (0.1 + a * 0.85).toFixed(2) : 0.04});color:${a > 0.5 ? '#fff' : '#0f172a'}">${n || ''}</td>`; };
+  const heat = `<div class="lp-scroll"><table class="lp-heat"><thead><tr><th></th>${TP_AN_JAM.map(h => `<th>${h === 7 ? '7:30' : h + ':00'}</th>`).join('')}</tr></thead>
+    <tbody>${d.heat.map((row, i) => `<tr><th>${TP_HARI[i + 1]}</th>${row.map(sel).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="lp-heat-leg">Kurang sibuk <i></i> Sangat sibuk</div>`;
+  const jamLbl = h => h === 7 ? '7:30' : h + ':00';
+  const donut = (list, jumlahLbl, unit) => ({
+    chart: { type: 'donut', height: 270, width: '100%' }, series: list.map(x => x.n), labels: list.map(x => x.nama), colors: list.map(x => x.clr),
+    legend: { position: 'right', fontSize: '13px', formatter: (n, o) => `${n} — <b>${o.w.globals.series[o.seriesIndex]}</b> (${Math.round(o.w.globals.seriesPercent[o.seriesIndex][0])}%)` },
+    dataLabels: { enabled: true, formatter: v => v >= 6 ? Math.round(v) + '%' : '', dropShadow: { enabled: false } },
+    plotOptions: { pie: { donut: { size: '62%', labels: { show: true, value: { fontSize: '22px', fontWeight: 800 },
+      total: { show: true, label: jumlahLbl, fontSize: '12px', color: '#64748b', formatter: w => lpNum(w.globals.seriesTotals.reduce((a, b) => a + b, 0)) } } } } },
+    stroke: { width: 2, colors: ['#fff'] }, tooltip: { y: { formatter: v => `${v} ${unit}` } },
+    responsive: [{ breakpoint: 640, options: { chart: { height: 330 }, legend: { position: 'bottom' } } }],
+  });
+  const SEK_WARNA = ['#7c3aed', '#1d4ed8', '#0891b2', '#16a34a', '#d97706', '#db2777', '#0e9488', '#ea580c', '#64748b'];
+  const asetBar = lpBar(d.aset.filter(a => a.jenis === 'bilik').map(a => ({ nama: a.nama, sub: `${a.n} tempahan · ${lpNum(a.jam)} jam`, n: a.pct, papar: `${a.pct}%`, clr: TP_AN_WARNA.bilik })), 'Tiada bilik.');
+  const lain = d.aset.filter(a => a.jenis !== 'bilik');
+  const bilikL = d.aset.filter(a => a.jenis === 'bilik');
+  const cBilik = lpCarta(cta, asetBar, {
+    chart: { type: 'bar', height: Math.max(150, bilikL.length * 46 + 40) },
+    series: [{ name: 'Penggunaan', data: bilikL.map(a => a.pct) }],
+    xaxis: { categories: bilikL.map(a => a.nama), max: Math.max(10, Math.ceil(Math.max(0, ...bilikL.map(a => a.pct)) / 10) * 10), labels: { formatter: v => v + '%' } },
+    yaxis: { labels: { maxWidth: 200, style: { fontSize: '12px', fontWeight: 600 } } },
+    plotOptions: { bar: { horizontal: true, borderRadius: 5, barHeight: '58%', borderRadiusApplication: 'end' } },
+    colors: [TP_AN_WARNA.bilik], dataLabels: { enabled: true, formatter: v => v + '%', offsetX: 4, style: { fontSize: '11px' } },
+    tooltip: { y: { formatter: (v, o) => { const a = bilikL[o.dataPointIndex]; return `${v}% · ${a.n} tempahan · ${lpNum(a.jam)} jam`; } } },
+  }, Math.max(150, bilikL.length * 46 + 40));
+  const hariL = [1, 2, 3, 4, 5].map(i => TP_HARI[i]);
+  const cHeat = lpCarta(cta, heat, {
+    chart: { type: 'heatmap', height: 270 },
+    series: d.heat.map((row, i) => ({ name: hariL[i], data: row.map((n, j) => ({ x: jamLbl(TP_AN_JAM[j]), y: n })) })).reverse(),
+    colors: ['#1d4ed8'], legend: { show: false },
+    plotOptions: { heatmap: { radius: 5, shadeIntensity: 0.65, colorScale: { ranges: [{ from: 0, to: 0, color: '#f1f5f9' }] } } },
+    stroke: { width: 3, colors: ['#fff'] },
+    dataLabels: { enabled: true, formatter: v => v || '', style: { fontSize: '11px', colors: [({ series, seriesIndex, dataPointIndex }) => series[seriesIndex][dataPointIndex] > maksHeat * 0.45 ? '#fff' : '#1e3a8a'] } },
+    tooltip: { y: { formatter: v => `${v} tempahan berjalan` } },
+  }, 270);
+  const cTrend = lpCarta(cta, lpBar(d.trend.map(x => ({ nama: x.nama, n: x.n, clr: x.minggu ? '#94a3b8' : '#1d4ed8' }))), {
+    chart: { type: 'bar', height: 250 },
+    series: [{ name: 'Tempahan', data: d.trend.map(x => x.n) }],
+    xaxis: { categories: d.trend.map(x => x.nama), labels: { rotate: -45, hideOverlappingLabels: true, style: { fontSize: '11px' } }, tickPlacement: 'on' },
+    yaxis: { labels: { formatter: v => Math.round(v) } },
+    plotOptions: { bar: { columnWidth: d.trendHarian ? '70%' : '55%', borderRadius: 4, borderRadiusApplication: 'end', distributed: true, dataLabels: { position: 'top' } } },
+    colors: d.trend.map(x => x.minggu ? '#cbd5e1' : '#1d4ed8'), legend: { show: false },
+    dataLabels: { enabled: !d.trendHarian, offsetY: -20, style: { fontSize: '11px', colors: ['#334155'] } },
+    tooltip: { y: { formatter: v => `${v} tempahan` } },
+  }, 250);
+  const panelAset = lpPanel('fa-building', '#0891b2', 'Penggunaan aset & masa', 'Bilik mana paling penuh, dan bila waktu paling sibuk',
+    `${lpAiKotak('aset', ai)}${lpSek('Bilik', cBilik, '% waktu bekerja Isnin–Jumaat, 7:30–5:00')}
+     ${lain.length ? lpSek('Kenderaan & bot', lpRanking(lain.map(a => ({ nama: a.nama, sub: TP_JENIS[a.jenis].label, n: a.n, u1: ' tempahan', v2: a.jam, u2: ' jam', clr: TP_AN_WARNA[a.jenis] })))) : ''}
+     ${lpSek('Peta waktu sibuk', cHeat, 'Bilangan tempahan yang sedang berjalan pada setiap jam (jumlah bagi tempoh ini)')}
+     ${lpSek(d.trendHarian ? 'Tempahan mengikut hari' : 'Tempahan mengikut bulan', cTrend, d.trendHarian ? 'mengikut tarikh mula · kelabu = hujung minggu' : 'mengikut tarikh mula')}`);
+
+  // ── Siapa yang menempah ──
+  const sekL = d.sektor.map((x, i) => ({ nama: x.nama, n: x.n, jam: x.jam, clr: SEK_WARNA[i % SEK_WARNA.length] }));
+  const jenL = d.jenis.map(x => ({ nama: x.nama, n: x.n, jam: x.jam, clr: TP_AN_WARNA[x.jenis] }));
+  const panelSiapa = lpPanel('fa-users', '#7c3aed', 'Siapa yang menempah', 'Sektor, pengguna dan tujuan tempahan',
+    `${lpAiKotak('siapa', ai)}${lpSek('Mengikut sektor', lpCarta(cta, lpKomposisi(sekL.map(x => Object.assign({ ket: `${x.n} tempahan · ${lpNum(x.jam)} jam` }, x))), donut(sekL, 'tempahan', 'tempahan'), 270), 'bahagian daripada jumlah tempahan')}
+     ${lpSek('Mengikut jenis aset', lpCarta(cta, lpKomposisi(jenL.map(x => Object.assign({ ket: `${x.n} tempahan · ${lpNum(x.jam)} jam` }, x))), donut(jenL, 'tempahan', 'tempahan'), 270))}
+     ${lpSek('Pengguna paling kerap', lpRanking(d.penggunaTop.map(x => ({ nama: x.nama, sub: x.sub, n: x.n, u1: ' tempahan', v2: x.jam, u2: ' jam' })), '#0ea5e9'), '10 teratas')}
+     ${lpSek('Tujuan utama', lpRanking(d.tujuan.map(x => ({ nama: x.nama, n: x.n, u1: ' tempahan' })), '#d97706'), '10 teratas')}`);
+
+  // ── Pasukan Teknikal ──
+  let panelTek = '';
+  if (t.perlu || t.pegawai.some(p => p.tugasan)) {
+    const tiada = t.pegawai.filter(p => !p.tugasan);
+    const atas = t.pegawai.filter(p => p.tugasan)[0];
+    const agihan = lpBarTindan(t.pegawai.map(p => ({
+      nama: p.nama + (p.tugasan ? '' : ' — tiada tugasan'),
+      sub: [p.sektor, p.tugasan ? `${p.ketua} ketua · ${p.ahli} ahli · ${lpNum(p.jam)} jam` : '', p.belum ? `${p.belum} belum disahkan` : ''].filter(Boolean).join(' · '),
+      seg: [{ n: p.ketua, clr: '#ea580c' }, { n: p.ahli, clr: '#fdba74' }] })), 'Tiada ahli Pasukan Teknikal.');
+    const jadualTek = lpJadual(['Pegawai', 'Sektor', { t: 'Ketua', n: true }, { t: 'Ahli', n: true }, { t: 'Jumlah tugasan', n: true }, { t: 'Jam', n: true }, { t: 'Disahkan', n: true }, { t: 'Belum disahkan', n: true }, 'Purata masa sahkan'],
+      t.pegawai.map(p => [p.nama, p.sektor, p.ketua, p.ahli, p.tugasan, p.jam, p.disahkan, p.belum, p.purataSahkan == null ? '-' : tpJamFmt(p.purataSahkan)]), 'Tiada ahli Pasukan Teknikal.');
+    const statusL = [
+      { nama: 'Dilantik & disahkan', n: t.disahkan, clr: '#16a34a' },
+      { nama: 'Dilantik, belum disahkan', n: t.belumDisahkan, clr: '#f59e0b' },
+      { nama: 'Belum dilantik', n: t.belumDilantik, clr: '#dc2626' }];
+    const statusStatik = lpStatus(statusL.map(x => ({ label: x.nama, n: x.n, clr: x.clr }))) || '<div class="lp-kosong">Tiada permintaan bantuan teknikal.</div>';
+    const cStatus = t.perlu ? lpCarta(cta, statusStatik, donut(statusL, 'permintaan', 'permintaan'), 270) : statusStatik;
+    const tinggiAg = Math.max(140, t.pegawai.length * 48 + 60);
+    const cAgihan = lpCarta(cta, lpLegend([['Sebagai ketua', '#ea580c'], ['Sebagai ahli', '#fdba74']]) + agihan, {
+      chart: { type: 'bar', height: tinggiAg, stacked: true },
+      series: [{ name: 'Sebagai ketua', data: t.pegawai.map(p => p.ketua) }, { name: 'Sebagai ahli', data: t.pegawai.map(p => p.ahli) }],
+      xaxis: { categories: t.pegawai.map(p => p.nama), labels: { formatter: v => Math.round(v) } },
+      yaxis: { labels: { maxWidth: 220, style: { fontSize: '12px', fontWeight: 600 } } },
+      plotOptions: { bar: { horizontal: true, barHeight: '55%', borderRadius: 4, borderRadiusApplication: 'end', borderRadiusWhenStacked: 'last',
+        dataLabels: { total: { enabled: true, offsetX: 6, style: { fontSize: '12px', fontWeight: 800, color: '#0f172a' } } } } },
+      colors: ['#ea580c', '#fdba74'], legend: { position: 'top', horizontalAlign: 'left', fontSize: '12px' },
+      dataLabels: { enabled: true, formatter: v => v || '', style: { fontSize: '11px', colors: ['#fff', '#7c2d12'] } },
+      tooltip: { shared: true, intersect: false, y: { formatter: v => `${v} tugasan` } },
+    }, tinggiAg);
+    panelTek = lpPanel('fa-screwdriver-wrench', '#ea580c', 'Pasukan Teknikal yang dilantik', 'Status pelantikan dan pengesahan, serta agihan tugasan antara pegawai',
+      `${lpAiKotak('teknikal', ai)}${lpSek('Status permintaan bantuan teknikal', cStatus, `${t.perlu} tempahan bilik memerlukan bantuan`)}
+       ${lpMini([
+          [tpJamFmt(t.purataLantik), 'purata masa untuk melantik pegawai'],
+          [tpJamFmt(t.purataSahkan), 'purata masa pegawai mengesahkan'],
+          [`${t.memo} / ${t.dilantik}`, 'memo dihantar'],
+          [t.persediaanSelesai ? `${t.persediaanLengkap} / ${t.persediaanSelesai}` : '-', 'persediaan lengkap (program selesai)'],
+          [t.ahliTambahan, 'ahli tambahan dilantik'],
+        ])}
+       ${lpSek('Agihan tugasan', cAgihan,
+            atas ? `Paling banyak: ${atas.nama} (${atas.tugasan})${tiada.length ? ` · ${tiada.length} pegawai tiada tugasan` : ''}` : '')}
+       ${lpSek('Jenis bantuan diminta', lpRanking(t.bantuan.map(x => ({ nama: x.nama, n: x.n, u1: ' kali' })), '#ea580c', 'Tiada butiran bantuan.'))}
+       ${lpSek('Butiran setiap pegawai', jadualTek)}`);
+  }
+
+  // ── Pembatalan, kenderaan & bilik ──
+  const bilikRingkas = d.bilik ? lpMini([...d.mod.map(m => [m.n, `mod ${m.nama.toLowerCase()}`]), [d.teknikal, 'perlu bantuan teknikal']]) +
+    (d.peralatan.length ? lpRanking(d.peralatan.slice(0, 8).map(x => ({ nama: x.nama, n: x.n, u1: ' kali' })), '#1d4ed8') : '') : '';
+  const panelLain = lpPanel('fa-clipboard-list', '#dc2626', 'Pembatalan, perjalanan & keperluan bilik', '',
+    `${lpAiKotak('lain', ai)}${lpSek('Pembatalan', d.batal ? lpRanking(d.sebabBatal.map(x => ({ nama: x.nama, n: x.n, u1: ' kali' })), '#dc2626') : '<div class="lp-kosong">Tiada tempahan dibatalkan.</div>', d.batal ? `${d.batal} daripada ${d.jumlahSemua} tempahan (${d.kadarBatal}%)` : '')}
+     ${d.perjalanan ? lpSek('Destinasi kenderaan & bot', lpRanking(d.destinasi.map(x => ({ nama: x.nama, n: x.n, u1: ' perjalanan' })), '#16a34a', 'Tiada destinasi.'), `${d.perjalanan} perjalanan · ${lpNum(d.penumpang)} penumpang`) : ''}
+     ${d.bilik ? lpSek('Bilik: mod & peralatan diminta', bilikRingkas, `${d.bilik} tempahan bilik`) : ''}`);
+
+  const asetJadual = lpJadual(['Aset', 'Jenis', { t: 'Tempahan', n: true }, { t: 'Jam', n: true }, { t: 'Penggunaan bilik %', n: true }, { t: 'Dibatalkan', n: true }],
+    d.aset.map(a => [a.nama, TP_JENIS[a.jenis] ? TP_JENIS[a.jenis].label : a.jenis, a.n, a.jam, a.jenis === 'bilik' ? a.pct : 0, a.batal]), 'Tiada aset.');
+
+  return `${lpRumusan('Rumusan', r)}<div class="lp-kpi">${kad}</div>${ai && ai._skrin ? lpAiBar('tp-an-body') : ''}${panelAset}${panelSiapa}${panelTek}${panelLain}
+    ${lpPanel('fa-table', '#475569', 'Butiran penggunaan aset', '', asetJadual)}`;
+}
+
+// Data analisis bagi julat & penapis aset (satu panggilan API meliputi tempoh semasa + tempoh perbandingan)
+async function tpAmbilAnalisis(from, to, pilihAset) {
+  if (!tp.admin.aset || !tp.admin.aset.length) {
+    const ra = await tpApi('/admin/aset', { admin: true });
+    tp.admin.aset = ra.ok ? ra.data : [];
+  }
+  if (!tp.admin.pt || !tp.admin.pt.length) {
+    const rp = await tpApi('/admin/pasukan-teknikal', { admin: true });
+    tp.admin.pt = rp.ok ? rp.data : [];
+  }
+  const lepasJ = tpJulatLepas(from, to);
+  const r = await tpApi(`/admin/tempahan?from=${lepasJ.from}&to=${to}`, { admin: true });
+  if (!r.ok) throw new Error('Gagal memuatkan tempahan');
+  const data = r.data.filter(b => pilihAset(b.aset_id, b.aset_jenis));
+  const dibuka = tp.jenisDibuka && tp.jenisDibuka.length ? tp.jenisDibuka : ['bilik'];
+  const asetList = tp.admin.aset.filter(a => pilihAset(a.id, a.jenis) && (dibuka.includes(a.jenis) || data.some(b => b.aset_id === a.id)));
+  return { kini: tpKiraAnalisis(data, from, to, asetList, tp.admin.pt), lepas: tpKiraAnalisis(data, lepasJ.from, lepasJ.to, asetList, tp.admin.pt), lepasJ };
+}
+function tpLabelLepas(lepasJ) {
+  const { from, to } = lepasJ;
+  if (from.slice(0, 7) === to.slice(0, 7) && from.slice(8) === '01') return `${TP_BULAN[+from.slice(5, 7) - 1]} ${from.slice(0, 4)}`;
+  if (from.slice(5) === '01-01' && to.slice(5) === '12-31' && from.slice(0, 4) === to.slice(0, 4)) return `tahun ${from.slice(0, 4)}`;
+  return from === to ? tpDate(from) : `${tpDate(from)}–${tpDate(to)}`;
+}
+
+let tpAnSiri = 0;
 async function tpAdminRenderAnalysis() {
   tpAdminAnInit();
   const { from, to } = tpAnRange();
-  tpAnalysisRange = { from, to };
   tpAnRenderBilik();
-  const r = await tpApi(`/admin/tempahan?from=${from}&to=${to}`, { admin: true });
-  const pilihAset = id => !tp.an.bilik || tp.an.bilik.has(id);
-  const all = (r.ok ? r.data : []).filter(b => pilihAset(b.aset_id));
-  tpAnalysisRows = all;
-  const rows = all.filter(b => b.status === 'aktif');
-  const cancelled = all.length - rows.length;
-
-  // Waktu tempahan: Isnin–Jumaat 07:30–17:00
-  const workDays = [];
-  for (let d = from; d <= to; d = tpAddDays(d, 1)) if (tpDow(d) >= 1 && tpDow(d) <= 5) workDays.push(d);
-  const capMin = workDays.length * 9.5 * 60;
-  const usedMin = {};
-  for (const b of rows) {
-    for (const d of workDays) {
-      const s = Math.max(tpMs(b.mula), tpMs(d + 'T07:30')), e = Math.min(tpMs(b.tamat), tpMs(d + 'T17:00'));
-      if (e > s) usedMin[b.aset_id] = (usedMin[b.aset_id] || 0) + (e - s) / 60000;
-    }
-  }
-  const dibuka = tp.jenisDibuka && tp.jenisDibuka.length ? tp.jenisDibuka : ['bilik'];
-  const aset = tp.admin.aset.filter(a => pilihAset(a.id) && (rows.some(b => b.aset_id === a.id) || (a.status !== 'tidak_aktif' && dibuka.includes(a.jenis))));
-  const dw = document.getElementById('tp-an-destinasi-wrap');
-  if (dw) dw.style.display = dibuka.some(j => j !== 'bilik') ? '' : 'none';
-  const util = aset.map(a => ({ a, n: rows.filter(b => b.aset_id === a.id).length, pct: capMin ? Math.round((usedMin[a.id] || 0) / capMin * 100) : 0 }))
-    .sort((x, y) => y.pct - x.pct);
-  tpUtilRows = util.map(({ a, n, pct }) => ({
-    Aset: a.nama, Jenis: TP_JENIS[a.jenis].label, 'Bilangan tempahan': n,
-    'Jam ditempah (waktu bekerja)': Math.round((usedMin[a.id] || 0) / 60 * 10) / 10, 'Kadar penggunaan (%)': pct,
-  }));
-
-  const leadDays = rows.map(b => (tpMs(b.mula) - (Date.parse(b.created_at) + 8 * 3600000)) / 86400000).filter(x => x >= 0);
-  const avgLead = leadDays.length ? (leadDays.reduce((s, x) => s + x, 0) / leadDays.length) : null;
-  const card = (lbl, val) => `<div class="tp-card"><div class="tp-card-lbl">${lbl}</div><div class="tp-card-val">${val}</div></div>`;
-  document.getElementById('tp-an-cards').innerHTML =
-    card('Jumlah tempahan', rows.length) +
-    card('Dibatalkan', all.length ? `${cancelled} (${Math.round(cancelled / all.length * 100)}%)` : '0') +
-    card('Purata ditempah awal', avgLead == null ? '-' : `${avgLead.toFixed(1)} hari`) +
-    card('Aset paling digunakan', util[0] && util[0].pct > 0 ? `${tpEsc(util[0].a.nama)} (${util[0].pct}%)` : '-');
-
-  document.getElementById('tp-an-aset').innerHTML = util.length ? util.map(({ a, n, pct }) => `
-    <div class="tp-util-row">
-      <div><i class="fa-solid ${TP_JENIS[a.jenis].icon}"></i> ${tpEsc(a.nama)} <span style="color:var(--text-muted);">· ${n} tempahan</span>
-        <div class="tp-util-bar"><span style="width:${Math.min(pct, 100)}%;"></span></div></div>
-      <div style="text-align:right;font-weight:700;">${pct}%</div>
-    </div>`).join('') : '<div class="tp-empty">Tiada aset.</div>';
-
-  const count = (fn) => { const m = {}; rows.forEach(b => { const k = fn(b); if (k) m[k] = (m[k] || 0) + 1; }); return Object.entries(m); };
-  tpBars('tp-an-sektor', count(b => b.sektor || '-'), 8);
-  const hari = count(b => TP_HARI[tpDow(b.mula.slice(0, 10))]);
-  tpBars('tp-an-hari', hari, 7);
-  tpBars('tp-an-jam', count(b => `${b.mula.slice(11, 13)}:00`), 6);
-  tpBars('tp-an-tujuan', count(b => (b.tujuan || '').trim()), 6);
-  tpBars('tp-an-destinasi', count(b => b.aset_jenis !== 'bilik' ? (b.destinasi || '').trim() : ''), 6);
-  // Trend bulanan bagi tempoh lebih daripada sebulan (tahun / julat panjang)
-  const trendWrap = document.getElementById('tp-an-trend-wrap');
-  const bulanList = [];
-  for (let m = from.slice(0, 7); m <= to.slice(0, 7) && bulanList.length < 36;) {
-    bulanList.push(m);
-    const d = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 1)); m = d.toISOString().slice(0, 7);
-  }
-  trendWrap.style.display = bulanList.length > 1 ? '' : 'none';
-  if (bulanList.length > 1) {
-    tpBarsOrdered('tp-an-trend', bulanList.map(m => [`${TP_BULAN[+m.slice(5, 7) - 1].slice(0, 3)} ${m.slice(0, 4)}`,
-      rows.filter(b => b.mula.slice(0, 7) === m).length]));
+  const box = document.getElementById('tp-an-body');
+  const siri = ++tpAnSiri;
+  try {
+    const hasil = await tpAmbilAnalisis(from, to, id => !tp.an.bilik || tp.an.bilik.has(id));
+    if (siri !== tpAnSiri) return;
+    const cta = [], labelLepas = tpLabelLepas(hasil.lepasJ);
+    // AI tidak dijana automatik: admin klik butang Jana dalam setiap bahagian (atau Jana semua)
+    const ai = hasil.kini.jumlahSemua
+      ? lpAiDaftar('tp-an-body', 'tempahan', `Tempoh: ${tpAnLabel(tpAnRange())}; bilik dipilih: ${tp.an.bilik ? tp.an.bilik.size + ' bilik' : 'semua'}`, tpAiBahagian(hasil.kini, hasil.lepas, labelLepas))
+      : null;
+    box.innerHTML = tpAnalisisHtml(hasil.kini, hasil.lepas, labelLepas, cta, ai);
+    lpApexPasang(cta, 'tp-an');
+    if (ai) _lpAiKemasBar('tp-an-body');
+  } catch (e) {
+    if (siri === tpAnSiri) box.innerHTML = '<div class="tp-empty">Gagal memuatkan analisis.</div>';
   }
   const tiadaBilik = tp.an.bilik && !tp.an.bilik.size;
   document.getElementById('tp-an-hint-bilik').style.display = tiadaBilik ? '' : 'none';
 }
 
-async function tpAdminExport() {
-  const { from, to } = tpAnalysisRange || tpAnRange();
-  if (!tpAnalysisRows.length) { showToast('Tiada tempahan untuk tempoh dan bilik yang dipilih.', 'error'); return; }
+// Excel analisis e-Tempahan
+function tpBinaWorkbook(d, lepas, labelTempoh, labelLepas) {
   const wb = XLSX.utils.book_new();
-  const rows = tpAnalysisRows.map(b => ({
-    Aset: b.aset_nama, Jenis: TP_JENIS[b.aset_jenis]?.label || b.aset_jenis,
-    'Tarikh mula': tpDate(b.mula.slice(0, 10)), 'Masa mula': b.mula.slice(11),
-    'Tarikh tamat': tpDate(b.tamat.slice(0, 10)), 'Masa tamat': b.tamat.slice(11),
-    Nama: b.nama, Sektor: b.sektor || '', Tujuan: b.tujuan, Destinasi: b.destinasi || '',
-    'Sebab batal': b.status === 'dibatalkan' ? `${b.sebab_batal || ''}${b.dibatalkan_oleh ? ` (${b.dibatalkan_oleh})` : ''}` : '',
-    'Penumpang/Peserta': b.penumpang ?? '', Status: b.status === 'dibatalkan' ? 'Dibatalkan' : (b.tamat <= tpNowDt() ? 'Selesai' : 'Aktif'),
-    'Ditempah pada': b.created_at ? new Date(Date.parse(b.created_at) + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ') : '',
-  }));
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'Tempahan');
-  if (tpUtilRows.length) XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(tpUtilRows), 'Penggunaan Aset');
-  await xlsxDownload(wb, `e-Tempahan_${from}_${to}.xlsx`);
+  const s = (nama, aoa) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), nama);
+  const r1 = v => v == null ? '' : Math.round(v * 10) / 10;
+  s('Ringkasan', [
+    ['Analisis e-Tempahan PPD Dalat'], [`Tempoh: ${labelTempoh}`], [],
+    ['Perkara', labelTempoh, labelLepas],
+    ['Jumlah tempahan', d.jumlah, lepas.jumlah],
+    ['Jam digunakan', d.jam, lepas.jam],
+    ['Kadar penggunaan bilik (%)', d.kadarBilik ?? '', lepas.kadarBilik ?? ''],
+    ['Dibatalkan', d.batal, lepas.batal],
+    ['Kadar pembatalan (%)', d.kadarBatal, lepas.kadarBatal],
+    ['Purata tempoh tempahan (jam)', r1(d.purataTempoh), r1(lepas.purataTempoh)],
+    ['Purata ditempah awal (hari)', r1(d.purataAwal), r1(lepas.purataAwal)],
+    ['Bilangan pengguna', d.pengguna, lepas.pengguna],
+    ['Permintaan bantuan Pasukan Teknikal', d.tek.perlu, lepas.tek.perlu],
+    ['Pegawai teknikal dilantik', d.tek.dilantik, lepas.tek.dilantik],
+    ['Dilantik & disahkan', d.tek.disahkan, lepas.tek.disahkan],
+    ['Perjalanan kenderaan & bot', d.perjalanan, lepas.perjalanan],
+    ['Jumlah penumpang', d.penumpang, lepas.penumpang],
+    [], ['Nota: kadar penggunaan bilik dikira daripada waktu bekerja Isnin–Jumaat, 7:30 pagi–5:00 petang. Tempahan yang dibatalkan tidak dikira dalam penggunaan.'],
+  ]);
+  s('Penggunaan Aset', [['Aset', 'Jenis', 'Tempahan', 'Jam', 'Kadar penggunaan (%)', 'Dibatalkan'],
+    ...d.aset.map(a => [a.nama, TP_JENIS[a.jenis] ? TP_JENIS[a.jenis].label : a.jenis, a.n, a.jam, a.jenis === 'bilik' ? a.pct : '', a.batal])]);
+  s('Waktu Sibuk', [['Hari', ...TP_AN_JAM.map(h => h === 7 ? '7:30' : `${h}:00`)], ...d.heat.map((r, i) => [TP_HARI[i + 1], ...r])]);
+  s('Trend', [[d.trendHarian ? 'Tarikh' : 'Bulan', 'Tempahan'], ...d.trend.map(x => [x.nama, x.n])]);
+  s('Sektor & Jenis', [['Sektor', 'Tempahan', 'Jam'], ...d.sektor.map(x => [x.nama, x.n, x.jam]), [], ['Jenis aset', 'Tempahan', 'Jam'], ...d.jenis.map(x => [x.nama, x.n, x.jam])]);
+  const t = d.tek;
+  s('Pasukan Teknikal', [
+    ['Perkara', 'Nilai'],
+    ['Tempahan bilik memerlukan bantuan teknikal', t.perlu], ['Pegawai dilantik', t.dilantik], ['Belum dilantik', t.belumDilantik],
+    ['Dilantik & disahkan', t.disahkan], ['Dilantik, belum disahkan', t.belumDisahkan], ['Memo dihantar', t.memo], ['Ahli tambahan dilantik', t.ahliTambahan],
+    ['Purata masa melantik (jam)', r1(t.purataLantik)], ['Purata masa pengesahan (jam)', r1(t.purataSahkan)],
+    ['Persediaan lengkap (program selesai)', t.persediaanSelesai ? `${t.persediaanLengkap} / ${t.persediaanSelesai}` : ''],
+    [], ['Pegawai', 'Sektor', 'Sebagai ketua', 'Sebagai ahli', 'Jumlah tugasan', 'Jam', 'Disahkan', 'Belum disahkan', 'Purata masa sahkan (jam)'],
+    ...t.pegawai.map(p => [p.nama, p.sektor, p.ketua, p.ahli, p.tugasan, p.jam, p.disahkan, p.belum, r1(p.purataSahkan)]),
+    ...(t.bantuan.length ? [[], ['Jenis bantuan diminta', 'Bilangan'], ...t.bantuan.map(x => [x.nama, x.n])] : []),
+  ]);
+  s('Pengguna', [['Nama', 'Sektor', 'Tempahan', 'Jam'], ...d.penggunaTop.map(x => [x.nama, x.sub, x.n, x.jam])]);
+  s('Tujuan & Destinasi', [['Tujuan', 'Bilangan'], ...d.tujuan.map(x => [x.nama, x.n]), [], ['Destinasi (kenderaan & bot)', 'Bilangan'], ...d.destinasi.map(x => [x.nama, x.n])]);
+  s('Bilik & Pembatalan', [['Mod program', 'Bilangan'], ...d.mod.map(x => [x.nama, x.n]), ['Perlu bantuan Pasukan Teknikal', d.teknikal], [],
+    ['Peralatan diminta', 'Bilangan'], ...d.peralatan.map(x => [x.nama, x.n]), [], ['Sebab pembatalan', 'Bilangan'], ...d.sebabBatal.map(x => [x.nama, x.n])]);
+  s('Senarai Tempahan', [['Aset', 'Jenis', 'Tarikh mula', 'Masa mula', 'Tarikh tamat', 'Masa tamat', 'Nama', 'Sektor', 'Tujuan', 'Destinasi', 'Penumpang/Peserta', 'Pegawai teknikal', 'Status', 'Sebab batal', 'Ditempah pada'],
+    ...d.senarai.slice().sort((a, b) => a.mula.localeCompare(b.mula)).map(b => [b.aset_nama, TP_JENIS[b.aset_jenis] ? TP_JENIS[b.aset_jenis].label : b.aset_jenis,
+      tpDate(b.mula.slice(0, 10)), b.mula.slice(11), tpDate(b.tamat.slice(0, 10)), b.tamat.slice(11), b.nama, b.sektor || '', b.tujuan, b.destinasi || '', b.penumpang ?? '',
+      [b.pegawai_teknikal_nama || b.pegawai_teknikal || '', ...(b.ahli || []).map(m => m.nama)].filter(Boolean).join(', '),
+      b.status === 'dibatalkan' ? 'Dibatalkan' : (b.tamat <= tpNowDt() ? 'Selesai' : 'Aktif'),
+      b.status === 'dibatalkan' ? `${b.sebab_batal || ''}${b.dibatalkan_oleh ? ` (${b.dibatalkan_oleh})` : ''}` : '',
+      b.created_at ? new Date(Date.parse(b.created_at) + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ') : ''])]);
+  return wb;
+}
+function tpSenaraiHtml(d) {
+  return lpJadual(['Tarikh', 'Masa', 'Aset', 'Nama', 'Sektor', 'Tujuan', 'Status'],
+    d.senarai.slice().sort((a, b) => a.mula.localeCompare(b.mula)).map(b => [tpDate(b.mula.slice(0, 10)), `${b.mula.slice(11)}–${b.tamat.slice(11)}`, b.aset_nama, b.nama, b.sektor || '-',
+      b.tujuan + (b.aset_jenis !== 'bilik' && b.destinasi ? ` (${b.destinasi})` : ''), b.status === 'dibatalkan' ? 'Dibatalkan' : (b.tamat <= tpNowDt() ? 'Selesai' : 'Aktif')]), 'Tiada tempahan.');
 }
 
 
