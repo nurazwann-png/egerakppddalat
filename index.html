@@ -3120,7 +3120,7 @@
                 <button type="button" class="at-btn" onclick="goAdminTab('jana')" title="Muat turun analisis ini dalam bentuk PDF atau Excel"><i class="fa-solid fa-file-arrow-down"></i> Muat turun di Jana Fail</button>
               </div>
             </div>
-            <p class="at-note"><i class="fa-solid fa-circle-info"></i> Setiap rekod dikira sebagai satu hari (Kebenaran Keluar dikira mengikut kali). Analisis ini termasuk rekod automatik "Berada di Pejabat" dan "Cuti Umum".</p>
+            <p class="at-note"><i class="fa-solid fa-circle-info"></i> Kiraan hari ialah jumlah hari bagi semua pegawai (seorang pegawai, satu hari = 1); Kebenaran Keluar dikira mengikut kali. Kad Cuti Umum menunjukkan bilangan hari cuti umum. Termasuk rekod automatik "Berada di Pejabat" dan "Cuti Umum".</p>
             <div id="at-body"><div class="at-empty">Memuatkan…</div></div>
           </div>
 
@@ -6594,6 +6594,15 @@
       cutiUmum:  { label: 'Cuti umum',          unit: 'hari', clr: '#8b5cf6', ikon: 'fa-flag' },
     };
     const AT_KUNCI = Object.keys(AT_KAT);
+    // Nilai & perbandingan kad KPI. Cuti umum = bilangan hari (tarikh unik), bukan jumlah rekod semua pegawai.
+    // Perbandingan guna d.banding: setara (setakat hari ini) jika tempoh semasa belum tamat.
+    function atKpiNilai(d, k) {
+      const kk = k === 'cutiUmum' ? 'cutiUmumHari' : k;
+      const b = d.banding || { kini: { ...d.jumlah, cutiUmumHari: d.cutiUmumHari }, lepas: { ...d.jumlahLepas, cutiUmumHari: d.cutiUmumHariLepas }, label: d.labelLepas };
+      return { nilai: k === 'cutiUmum' ? (d.cutiUmumHari ?? d.jumlah[k]) : d.jumlah[k], kini: b.kini[kk] ?? 0, lepas: b.lepas[kk] ?? 0, label: b.label,
+        nota: k === 'cutiUmum' ? `${atNum(d.jumlah.cutiUmum)} rekod pegawai` : '' };
+    }
+    const AT_NOTA = 'Kiraan hari ialah jumlah hari bagi semua pegawai (seorang pegawai, satu hari = 1); Kebenaran Keluar dikira mengikut kali. Kad Cuti Umum menunjukkan bilangan hari cuti umum. Termasuk rekod automatik "Berada di Pejabat" dan "Cuti Umum".';
     const AT_BULAN = ['Jan', 'Feb', 'Mac', 'Apr', 'Mei', 'Jun', 'Jul', 'Ogo', 'Sep', 'Okt', 'Nov', 'Dis'];
     const AT_BULAN_PENUH = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
     const atState = { data: null, tempoh: 'tahun', tunjuk: new Set(AT_KUNCI), bulan: null, sort: 'jumlahKeluar', arah: -1, cari: '', buka: new Set(), muat: 0 };
@@ -6680,8 +6689,12 @@
       const kat = m => Object.fromEntries(AT_KUNCI.map(k => [AT_KAT[k].label, m[k]]));
       const top = [...d.pegawai].sort((a, b) => b.jumlahKeluar - a.jumlahKeluar);
       return [
-        { kunci: 'ringkasan', tajuk: 'Ringkasan keseluruhan', data: { tempoh: d.label, sektor: d.sektor || 'Semua sektor', jumlah: kat(d.jumlah), tempohPerbandingan: d.labelLepas, jumlahTempohPerbandingan: kat(d.jumlahLepas),
-          pegawaiAdaRekodKeluar: d.pegawaiTerlibat, jumlahPegawai: d.jumlahPegawai, nota: 'Satu rekod = satu hari; Kebenaran Keluar dikira mengikut kali' } },
+        { kunci: 'ringkasan', tajuk: 'Ringkasan keseluruhan', data: { tempoh: d.label, sektor: d.sektor || 'Semua sektor',
+          jumlahHariPegawai: kat(d.jumlah), bilanganHariCutiUmum: d.cutiUmumHari,
+          perbandingan: d.banding ? { berbanding: d.banding.label, setakatHariIni: !!d.banding.setara, kini: kat(d.banding.kini), lepas: kat(d.banding.lepas),
+            hariCutiUmumKini: d.banding.kini.cutiUmumHari, hariCutiUmumLepas: d.banding.lepas.cutiUmumHari } : { berbanding: d.labelLepas, lepas: kat(d.jumlahLepas) },
+          pegawaiAdaRekodKeluar: d.pegawaiTerlibat, jumlahPegawai: d.jumlahPegawai,
+          nota: 'Kiraan hari = jumlah hari bagi semua pegawai; Kebenaran Keluar dikira mengikut kali. Jika setakatHariIni benar, perbandingan hanya meliputi tempoh yang sama panjang (tempoh semasa belum tamat).' } },
         { kunci: 'bulanan', tajuk: d.tempoh === 'tahun' ? 'Trend bulanan' : 'Trend harian', data: d.bulanan.map((m, i) => ({ [d.tempoh === 'tahun' ? 'bulan' : 'hari']: atPecahanPenuh(d, i), ...kat(m) })) },
         { kunci: 'sektor', tajuk: 'Mengikut sektor dan hari bekerja', data: {
           sektor: d.sektorPecahan.map(x => ({ sektor: x.sektor, pegawai: x.pegawai, jumlahKeluar: x.jumlahKeluar, ...kat(x) })),
@@ -6724,10 +6737,11 @@
         return;
       }
       const ai = lpAiDaftar('at-body', 'tahunan', atKonteks(d), atAiBahagian(d), atState.ai);
-      const kpi = AT_KUNCI.map(k => `<div class="at-kad" style="--clr:${AT_KAT[k].clr}">
+      const kpi = AT_KUNCI.map(k => { const v = atKpiNilai(d, k); return `<div class="at-kad" style="--clr:${AT_KAT[k].clr}">
           <div class="k-lbl"><i class="fa-solid ${AT_KAT[k].ikon}"></i>${AT_KAT[k].label}</div>
-          <div class="k-val">${atNum(d.jumlah[k])}<span class="k-unit">${AT_KAT[k].unit}</span></div>
-          ${atDelta(d.jumlah[k], d.jumlahLepas[k], d.labelLepas || d.tahun - 1)}</div>`).join('') +
+          <div class="k-val">${atNum(v.nilai)}<span class="k-unit">${AT_KAT[k].unit}</span></div>
+          ${v.nota ? `<div class="k-delta">${escapeHtml(v.nota)}</div>` : ''}
+          ${atDelta(v.kini, v.lepas, escapeHtml(v.label))}</div>`; }).join('') +
         `<div class="at-kad" style="--clr:#0ea5e9"><div class="k-lbl"><i class="fa-solid fa-users"></i>Pegawai keluar</div>
           <div class="k-val">${atNum(d.pegawaiTerlibat)}<span class="k-unit">/ ${atNum(d.jumlahPegawai)} pegawai</span></div>
           <div class="k-delta">ada sekurang-kurangnya satu rekod keluar</div></div>`;
@@ -6761,7 +6775,7 @@
           `${lpAiKotak('pegawai', ai)}${cTop ? lpSek('10 pegawai paling kerap keluar', cTop, 'bertugas di luar, kebenaran keluar & cuti') : ''}
           ${lpSek('Semua pegawai', `<input type="search" class="at-cari" placeholder="Cari nama, jawatan atau sektor…" value="${escapeHtml(atState.cari)}" oninput="atState.cari=this.value;atRenderJadual()">
           <div id="at-jadual" style="margin-top:8px;"></div>`)}`)}
-        ${lpPanel('fa-location-dot', '#16a34a', 'Destinasi & tujuan', 'Bertugas di luar & kebenaran keluar',
+        ${lpPanel('fa-location-dot', '#16a34a', 'Destinasi & tujuan', 'Destinasi: bertugas di luar & kebenaran keluar · Tujuan: semua rekod keluar termasuk cuti',
           `${lpAiKotak('destinasi', ai)}${lpSek('Destinasi paling kerap', lpRanking(d.destinasi.map(x => ({ nama: x.nama, n: x.n, u1: ' kali' })), AT_KAT.luar.clr, 'Tiada destinasi direkodkan.'))}
           ${lpSek('Pecahan tujuan', lpRanking(d.tujuan.slice(0, 12).map(x => ({ nama: x.nama, sub: (AT_KAT[x.kategori] || AT_KAT.luar).label, n: x.n, u1: ' kali', clr: (AT_KAT[x.kategori] || AT_KAT.luar).clr })), '#1d4ed8', 'Tiada rekod.'))}`)}
         ${d.cutiUmum.length ? `<div class="at-sec"><i class="fa-solid fa-flag"></i> Cuti umum dalam tempoh ini<span class="at-sub">${d.cutiUmum.length} hari</span></div>
@@ -7292,8 +7306,11 @@
         [`Analisis Pergerakan Pegawai · ${d.label}`], [`Sektor: ${d.sektor || 'Semua'}`], [`Julat: ${d.dari} hingga ${d.hingga}`], [],
         ['Kategori', d.label, d.labelLepas],
         ...AT_KUNCI.map(k => [lbl(k), d.jumlah[k], d.jumlahLepas[k]]),
+        ['Bilangan hari cuti umum', d.cutiUmumHari, d.cutiUmumHariLepas],
+        ...(d.banding && d.banding.setara ? [[], [`Perbandingan setara (tempoh semasa belum tamat): setakat ${d.banding.hingga} berbanding ${d.banding.label}`],
+          ['Kategori', `Setakat ${d.banding.hingga}`, d.banding.label], ...AT_KUNCI.map(k => [lbl(k), d.banding.kini[k], d.banding.lepas[k]])] : []),
         [], ['Pegawai yang ada rekod keluar', d.pegawaiTerlibat], ['Jumlah pegawai dalam analisis', d.jumlahPegawai],
-        [], ['Nota: setiap rekod dikira satu hari; Kebenaran Keluar dikira mengikut kali. Termasuk rekod automatik Berada di Pejabat dan Cuti Umum.'],
+        [], ['Nota: ' + AT_NOTA],
       ]), 'Ringkasan');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
         [d.unitPecahan, ...AT_KUNCI.map(lbl)],
@@ -7322,7 +7339,8 @@
     }
     function atLaporanHtml(d, ai) {
       const tahunLepas = d.labelLepas || String(d.tahun - 1);
-      const kpi = AT_KUNCI.map(k => lpKad(AT_KAT[k].label, lpNum(d.jumlah[k]), AT_KAT[k].unit, lpDelta(d.jumlah[k], d.jumlahLepas[k], tahunLepas), AT_KAT[k].clr)).join('') +
+      const kpi = AT_KUNCI.map(k => { const v = atKpiNilai(d, k); return lpKad(AT_KAT[k].label, lpNum(v.nilai), AT_KAT[k].unit,
+          [v.nota, lpDelta(v.kini, v.lepas, v.label || tahunLepas)].filter(Boolean).join(' · '), AT_KAT[k].clr); }).join('') +
         lpKad('Pegawai keluar', lpNum(d.pegawaiTerlibat), `/ ${d.jumlahPegawai} pegawai`, 'ada sekurang-kurangnya satu rekod keluar', '#0ea5e9');
       const seg = m => AT_KUNCI.map(k => ({ n: m[k], clr: AT_KAT[k].clr }));
       const legend = lpLegend(AT_KUNCI.map(k => [AT_KAT[k].label, AT_KAT[k].clr]));
@@ -7331,7 +7349,7 @@
       const jadualPeg = lpJadual(['#', 'Nama', 'Jawatan', 'Sektor', ...AT_KUNCI.map(k => ({ t: AT_KAT[k].label, n: true })), { t: 'Jumlah keluar', n: true }, atUnitSibuk(d), 'Tujuan paling kerap'],
         d.pegawai.map((p, i) => [String(i + 1), p.nama, p.jawatan, p.sektor, ...AT_KUNCI.map(k => p[k]), p.jumlahKeluar, p.bulanSibuk ? atPecahanPenuh(d, p.bulanSibuk - 1) : '-', p.tujuanKerap || '-']));
       return `<div class="lp-kpi">${kpi}</div>
-        <p class="lp-nota">Setiap rekod dikira sebagai satu hari (Kebenaran Keluar dikira mengikut kali). Termasuk rekod automatik "Berada di Pejabat" dan "Cuti Umum".</p>
+        <p class="lp-nota">${escapeHtml(AT_NOTA)}</p>
         ${ai ? LP_AI_NOTA : ''}${lpAiKotak('ringkasan', ai)}
         ${lpPanel('fa-chart-column', '#1d4ed8', atTajukTrend(d), '', lpAiKotak('bulanan', ai) +
           lpSek(d.tempoh === 'tahun' ? 'Mengikut bulan' : 'Mengikut hari', legend + lpBarTindan(d.bulanan.map((m, i) => ({ nama: atPecahanPenuh(d, i), seg: seg(m) })))) +
@@ -7339,7 +7357,7 @@
         ${lpPanel('fa-sitemap', '#7c3aed', d.tempoh === 'minggu' ? 'Mengikut sektor' : 'Mengikut sektor & hari bekerja', '', lpAiKotak('sektor', ai) +
           lpSek('Mengikut sektor', legend + lpBarTindan(d.sektorPecahan.map(x => ({ nama: x.sektor, sub: `${x.pegawai} pegawai`, seg: seg(x) })))) +
           (d.tempoh === 'minggu' ? '' : lpSek('Mengikut hari bekerja', lpBarTindan([1, 2, 3, 4, 5].map(h => ({ nama: AT_HARI[h], seg: seg(d.hariMinggu[h]) }))))))}
-        ${lpPanel('fa-location-dot', '#16a34a', 'Destinasi & tujuan', 'Bertugas di luar & kebenaran keluar', lpAiKotak('destinasi', ai) +
+        ${lpPanel('fa-location-dot', '#16a34a', 'Destinasi & tujuan', 'Destinasi: bertugas di luar & kebenaran keluar · Tujuan: semua rekod keluar termasuk cuti', lpAiKotak('destinasi', ai) +
           lpSek('Destinasi paling kerap', lpRanking(d.destinasi.map(x => ({ nama: x.nama, n: x.n, u1: ' kali' })), AT_KAT.luar.clr, 'Tiada destinasi.')) +
           lpSek('Pecahan tujuan', lpRanking(d.tujuan.slice(0, 12).map(x => ({ nama: x.nama, sub: (AT_KAT[x.kategori] || AT_KAT.luar).label, n: x.n, u1: ' kali', clr: (AT_KAT[x.kategori] || AT_KAT.luar).clr })))))}
         ${lpPanel('fa-user-clock', '#0891b2', 'Pergerakan setiap pegawai', '', lpAiKotak('pegawai', ai) + jadualPeg)}

@@ -1306,6 +1306,8 @@ function tpKiraAnalisis(semua, from, to, asetList, ptList) {
     purataTempoh: purata(tempohJam), purataAwal: purata(awalHari),
     pengguna: new Set(rows.map(b => String(b.nama || b.email).trim().toLowerCase())).size,
     aset: aset.map(({ _min, ...a }) => a), jenis, heat, trend, trendHarian: nHari <= 62,
+    // Bilangan tempahan mengikut hari mula (Isnin–Jumaat); berbeza daripada peta waktu sibuk yang mengira slot jam
+    ikutHariMula: [1, 2, 3, 4, 5].map(h => rows.filter(b => tpDow(b.mula.slice(0, 10)) === h).length),
     sektor: kumpul(rows, b => ({ id: b.sektor || '-', nama: b.sektor || '-' })),
     penggunaTop: kumpul(rows, b => ({ id: String(b.nama || b.email).trim().toLowerCase(), nama: b.nama || b.email, sub: b.sektor || '' })).slice(0, 10),
     tujuan: kumpul(rows, b => teks(b.tujuan) && ({ id: teks(b.tujuan).toLowerCase(), nama: teks(b.tujuan) })).slice(0, 10),
@@ -1336,8 +1338,9 @@ function tpAiBahagian(d, lepas, L) {
       jumlahTempahan: d.jumlah, tempohLepas: { label: L, jumlah: lp.jumlah, kadarBilik: lp.kadarBilik }, jam: d.jam, kadarPenggunaanBilikPeratus: d.kadarBilik,
       bilik: d.aset.filter(a => a.jenis === 'bilik').map(a => ({ nama: a.nama, peratusWaktuBekerja: a.pct, tempahan: a.n, jam: a.jam })),
       kenderaanBot: d.aset.filter(a => a.jenis !== 'bilik').map(a => ({ nama: a.nama, jenis: a.jenis, tempahan: a.n, jam: a.jam })),
-      waktuPalingSibuk: hPos ? { hari: TP_HARI[hPos[0] + 1], jam: TP_AN_JAM[hPos[1]] === 7 ? '7:30' : TP_AN_JAM[hPos[1]] + ':00', tempahanBerjalan: hMax } : null,
-      jumlahIkutHari: d.heat.map((row, i) => ({ hari: TP_HARI[i + 1], n: row.reduce((a, x) => a + x, 0) })),
+      waktuPalingSibuk: hPos ? { hari: TP_HARI[hPos[0] + 1], jam: TP_AN_JAM[hPos[1]] === 7 ? '7:30' : TP_AN_JAM[hPos[1]] + ':00',
+        jumlahTempahanPadaSlotIniBagiSemuaMingguDalamTempoh: hMax, nota: 'Bukan tempahan serentak pada satu hari; ini jumlah bagi slot jam yang sama merentas semua minggu dalam tempoh.' } : null,
+      bilanganTempahanIkutHariMula: (d.ikutHariMula || []).map((n, i) => ({ hari: TP_HARI[i + 1], tempahan: n })),
       trend: d.trend.map(x => ({ tempoh: x.nama, n: x.n })) } },
     { kunci: 'siapa', tajuk: 'Siapa yang menempah', data: {
       sektor: d.sektor.map(x => ({ sektor: x.nama, tempahan: x.n, jam: x.jam })), jenisAset: d.jenis.map(x => ({ jenis: x.nama, tempahan: x.n })),

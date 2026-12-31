@@ -2035,30 +2035,55 @@ async function analisisTahunan(tahun, sektor, tempoh = 'tahun', tarikh = null) {
   const indeksPecahan = ds => tempoh === 'tahun' ? Number(String(ds).slice(5, 7)) - 1 : hariList.indexOf(String(ds));
 
   const baca = async (a, b) => (await pool.query(
-    `SELECT nama, sektor, tarikh, tujuan, destinasi, submittedby = 'system' AS auto FROM movements
-     WHERE tarikh >= $1 AND tarikh <= $2 ${sektor ? 'AND sektor = $3' : ''}`,
-    sektor ? [a, b, sektor] : [a, b])).rows;
-  const [rows, rowsLepas, { rows: staf }, { rows: tahunRows }, { rows: cuti }] = await Promise.all([
+    `SELECT nama, sektor, tarikh, tujuan, destinasi, masa, submittedby = 'system' AS auto FROM movements
+     WHERE tarikh >= $1 AND tarikh <= $2`, [a, b])).rows;
+  const [rowsSemua, rowsLepasSemua, { rows: staf }, { rows: tahunRows }, { rows: cuti }] = await Promise.all([
     baca(J.dari, J.hingga), baca(J.dariLepas, J.hinggaLepas),
-    pool.query('SELECT nama, jawatan, sektor FROM staff'),
+    pool.query('SELECT nama, jawatan, sektor, nyahaktif_at FROM staff'),
     pool.query(`SELECT DISTINCT LEFT(tarikh, 4) AS y FROM movements WHERE tarikh ~ '^[0-9]{4}-' ORDER BY 1 DESC`),
     pool.query('SELECT tarikh, nama FROM cuti_umum WHERE tarikh >= $1 AND tarikh <= $2 ORDER BY tarikh', [J.dari, J.hingga]),
   ]);
   const infoStaf = new Map(staf.map(s => [normNama(s.nama), s]));
+  // Sektor ikut jadual staf (sumber sah); sektor pada rekod hanya jika pegawai tiada dalam jadual staf.
+  // Penapis sektor dan pecahan sektor guna nilai yang sama supaya angka konsisten.
+  const sektorEf = r => { const s = infoStaf.get(normNama(r.nama)); return (s && s.sektor) || r.sektor || ''; };
+  const rows = sektor ? rowsSemua.filter(r => sektorEf(r) === sektor) : rowsSemua;
+  const rowsLepas = sektor ? rowsLepasSemua.filter(r => sektorEf(r) === sektor) : rowsLepasSemua;
 
-  // Satu hari dikira sekali bagi setiap pegawai dan kategori (elak kiraan berganda)
-  const unik = list => {
-    const seen = new Set();
-    return list.filter(r => {
-      const k = `${normNama(r.nama)}|${r.tarikh}|${kategoriTujuan(r.tujuan)}`;
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
+  // Kiraan kategori: satu hari sekali bagi setiap pegawai & kategori; Kebenaran Keluar dikira mengikut kali (ikut masa).
+  const kunciHari = r => {
+    const kat = kategoriTujuan(r.tujuan);
+    return `${normNama(r.nama)}|${r.tarikh}|${kat}${kat === 'kebenaran' ? '|' + String(r.masa || '').trim() : ''}`;
   };
-  const semasa = unik(rows);
+  const unik = (list, kunci) => {
+    const seen = new Set();
+    return list.filter(r => { const k = kunci(r); if (seen.has(k)) return false; seen.add(k); return true; });
+  };
+  // Aktiviti (untuk tujuan & destinasi): dua aktiviti berbeza pada hari yang sama kedua-duanya dikira; pendua tepat dibuang
+  const kunciAktiviti = r => [normNama(r.nama), r.tarikh, String(r.tujuan || '').trim().toLowerCase(),
+    String(r.destinasi || '').replace(/\s+/g, ' ').trim().toLowerCase(), String(r.masa || '').trim()].join('|');
+  const semasa = unik(rows, kunciHari);
+  const aktiviti = unik(rows, kunciAktiviti);
+  const semasaLepas = unik(rowsLepas, kunciHari);
   const jumlahLepas = kosongKategori();
-  for (const r of unik(rowsLepas)) jumlahLepas[kategoriTujuan(r.tujuan)]++;
+  for (const r of semasaLepas) jumlahLepas[kategoriTujuan(r.tujuan)]++;
+  const hariCutiUmum = list => new Set(list.filter(r => kategoriTujuan(r.tujuan) === 'cutiUmum').map(r => r.tarikh)).size;
+
+  // Perbandingan setara: jika tempoh semasa belum tamat, bandingkan rekod setakat hari ini dengan
+  // bahagian yang sama panjang dalam tempoh lepas (bukan seluruh tempoh lepas).
+  const hariIniStr = getMalaysiaDateStr();
+  const belumTamat = J.dari <= hariIniStr && hariIniStr < J.hingga;
+  let banding;
+  if (belumTamat) {
+    const ofset = Math.round((Date.parse(hariIniStr + 'T00:00:00Z') - Date.parse(J.dari + 'T00:00:00Z')) / 86400000);
+    let hadLepas = addDaysStr(J.dariLepas, ofset);
+    if (hadLepas > J.hinggaLepas) hadLepas = J.hinggaLepas;
+    const kira = list => { const o = kosongKategori(); for (const r of list) o[kategoriTujuan(r.tujuan)]++; o.cutiUmumHari = hariCutiUmum(list); return o; };
+    const kiniS = semasa.filter(r => r.tarikh <= hariIniStr), lepasS = semasaLepas.filter(r => r.tarikh <= hadLepas);
+    const tgl = ds => `${Number(ds.slice(8, 10))} ${AN_BULAN[Number(ds.slice(5, 7)) - 1]}`;
+    banding = { setara: true, kini: kira(kiniS), lepas: kira(lepasS), hingga: hariIniStr, hinggaLepas: hadLepas,
+      label: `tempoh sama ${J.labelLepas} (${tgl(J.dariLepas)}–${tgl(hadLepas)})` };
+  }
 
   const jumlah = kosongKategori();
   const bulanan = Array.from({ length: nPecahan }, () => kosongKategori());
@@ -2083,12 +2108,6 @@ async function analisisTahunan(tahun, sektor, tempoh = 'tahun', tarikh = null) {
     const p = pegawai.get(key);
     p[kat]++;
     p.bulanan[b][kat]++;
-    const tj = String(r.tujuan || '').trim() || '-';
-    tujuan.set(tj, (tujuan.get(tj) || 0) + 1);
-    if (kat !== 'pejabat' && kat !== 'cutiUmum') {
-      p._tujuan = p._tujuan || new Map();
-      p._tujuan.set(tj, (p._tujuan.get(tj) || 0) + 1);
-    }
     const sk = p.sektor || r.sektor || '-';
     if (!sektorMap.has(sk)) sektorMap.set(sk, { sektor: sk, ...kosongKategori(), _peg: new Set() });
     const se = sektorMap.get(sk);
@@ -2097,6 +2116,16 @@ async function analisisTahunan(tahun, sektor, tempoh = 'tahun', tarikh = null) {
     const [yy, mm, dd] = String(r.tarikh).split('-').map(Number);
     const hari = new Date(Date.UTC(yy, mm - 1, dd)).getUTCDay();
     if (!Number.isNaN(hari)) hariMinggu[hari][kat]++;
+  }
+  // Tujuan & destinasi: setiap aktiviti keluar (bertugas di luar, kebenaran keluar, cuti) dikira; bukan rekod pejabat/cuti umum
+  for (const r of aktiviti) {
+    const kat = kategoriTujuan(r.tujuan);
+    if (kat === 'pejabat' || kat === 'cutiUmum') continue;
+    if (indeksPecahan(r.tarikh) < 0) continue;
+    const tj = String(r.tujuan || '').trim() || '-';
+    tujuan.set(tj, (tujuan.get(tj) || 0) + 1);
+    const p = pegawai.get(normNama(r.nama));
+    if (p) { p._tujuan = p._tujuan || new Map(); p._tujuan.set(tj, (p._tujuan.get(tj) || 0) + 1); }
     if (kat === 'luar' || kat === 'kebenaran') {
       const ds = String(r.destinasi || '').replace(/\s+/g, ' ').trim();
       if (ds && ds !== '-') {
@@ -2106,6 +2135,14 @@ async function analisisTahunan(tahun, sektor, tempoh = 'tahun', tarikh = null) {
         destinasi.set(k, e);
       }
     }
+  }
+  // Staf aktif (dalam sektor dipilih) yang tiada sebarang rekod tetap disenaraikan dengan kiraan sifar
+  for (const s of staf) {
+    if (s.nyahaktif_at || (sektor && s.sektor !== sektor)) continue;
+    const key = normNama(s.nama);
+    if (!key || pegawai.has(key)) continue;
+    pegawai.set(key, { nama: s.nama, jawatan: s.jawatan || '', sektor: s.sektor || '', ...kosongKategori(),
+      bulanan: Array.from({ length: nPecahan }, () => kosongKategori()) });
   }
   const keluar = o => o.luar + o.kebenaran + o.cuti;
   const senaraiPegawai = [...pegawai.values()].map(({ _tujuan, ...p }) => {
@@ -2121,12 +2158,16 @@ async function analisisTahunan(tahun, sektor, tempoh = 'tahun', tarikh = null) {
     tahun, sektor, tahunAda, kategori: ANALISIS_KATEGORI, tempoh, dari: J.dari, hingga: J.hingga,
     label: J.label, labelLepas: J.labelLepas, unitPecahan: J.unitPecahan, pecahanLabel, pecahanPenuh,
     jumlah, jumlahLepas, rekodAuto: auto,
+    // Bilangan hari cuti umum (tarikh unik), bukan jumlah rekod semua pegawai
+    cutiUmumHari: hariCutiUmum(semasa), cutiUmumHariLepas: hariCutiUmum(semasaLepas),
+    banding: banding || { setara: false, kini: { ...jumlah, cutiUmumHari: hariCutiUmum(semasa) },
+      lepas: { ...jumlahLepas, cutiUmumHari: hariCutiUmum(semasaLepas) }, label: J.labelLepas },
     pegawaiTerlibat: senaraiPegawai.filter(p => p.jumlahKeluar > 0).length,
     jumlahPegawai: senaraiPegawai.length,
     bulanan,
     pegawai: senaraiPegawai,
     destinasi: [...destinasi.values()].sort((a, b) => b.n - a.n).slice(0, 10),
-    tujuan: [...tujuan.entries()].map(([nama, n]) => ({ nama, kategori: kategoriTujuan(nama), n })).sort((a, b) => b.n - a.n),
+    tujuan: [...tujuan.entries()].map(([nama, n]) => ({ nama, kategori: kategoriTujuan(nama), n })).sort((a, b) => b.n - a.n || a.nama.localeCompare(b.nama)),
     sektorPecahan: [...sektorMap.values()].map(({ _peg, ...x }) => ({ ...x, pegawai: _peg.size, jumlahKeluar: keluar(x) }))
       .sort((a, b) => b.jumlahKeluar - a.jumlahKeluar || a.sektor.localeCompare(b.sektor)),
     hariMinggu,
