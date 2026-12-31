@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ppd-dalat-v39';
+const CACHE_NAME = 'ppd-dalat-v40';
 // Salinan data API terakhir untuk kegunaan luar talian (kekal merentas versi; dipadam semasa log keluar)
 const DATA_CACHE = 'egerak-data-v1';
 
@@ -10,6 +10,7 @@ const APP_SHELL = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/badge-96.png',
+  './icons/ejen.jpg',
   './fa/css/all.min.css',
   './fa/webfonts/fa-solid-900.woff2',
   './fa/webfonts/fa-regular-400.woff2',

@@ -937,6 +937,8 @@ async function tpEjenParse() {
 
 // Dipanggil oleh widget Ejen apabila mesej berbunyi seperti permintaan tempahan
 function tpIsBookingRequest(message) {
+  // Soalan tentang cara/peraturan tempahan dijawab oleh Ejen (panduan), bukan dijadikan draf tempahan
+  if (/\b(bagaimana|macam ?mana|camne|cara|apa|apakah|kenapa|mengapa|peraturan|syarat|how|what|why|rules?)\b/i.test(message)) return false;
   return !!currentUserSession && /\b(tempah|booking|book)\b/i.test(message);
 }
 async function tpHandleEjenBooking(message) {
