@@ -921,7 +921,7 @@ async function tpEjenParse() {
   const message = input.value.trim();
   if (!message) { input.focus(); return; }
   btn.disabled = true;
-  btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+  btn.innerHTML = LP_EQ('putih kecil');
   try {
     if (!tp.aset.length) { const a = await tpApi('/aset'); tp.aset = a.ok ? a.data : []; }
     const r = await tpParse(message);
@@ -2594,7 +2594,7 @@ function tpAdminRenderSemak() {
 async function tpAdminSejarah(id) {
   document.querySelectorAll('.tpa-menu[open]').forEach(d => d.removeAttribute('open'));
   const body = document.getElementById('tp-sejarah-body');
-  body.innerHTML = '<div class="tp-empty">Memuatkan…</div>';
+  body.innerHTML = MUAT();
   document.getElementById('tp-sejarah-overlay').style.display = 'flex';
   const r = await tpApi(`/admin/tempahan/${encodeURIComponent(id)}/sejarah`, { admin: true });
   if (!r.ok) { body.innerHTML = `<div class="tp-empty">${tpEsc(r.data.error || 'Gagal memuatkan sejarah.')}</div>`; return; }
@@ -2736,7 +2736,7 @@ async function tpAdminEmelUjian(btn) {
   if (!(await tpAskToast(`Hantar e-mel ujian beserta memo PDF contoh kepada ${n} ahli Pasukan Teknikal? Setiap ahli menerima satu e-mel bertanda [UJIAN].`, 'Ya, hantar', 'Batal'))) return;
   btn.disabled = true;
   const box = document.getElementById('tpa-emel-ujian-hasil');
-  box.innerHTML = '<div class="tp-empty"><i class="fa-solid fa-spinner fa-spin"></i> Menghantar…</div>';
+  box.innerHTML = MUAT('Menghantar…');
   const r = await tpApi('/admin/pasukan-teknikal/emel-ujian', { method: 'POST', admin: true, body: {} });
   btn.disabled = false;
   if (!r.ok) { box.innerHTML = ''; showToast(r.data.error || 'Gagal menghantar e-mel ujian.', 'error'); return; }

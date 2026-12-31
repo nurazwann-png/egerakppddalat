@@ -2786,6 +2786,8 @@
       <button class="lang-toggle" id="lang-toggle-btn" onclick="toggleLang()">EN</button>
     </div>
   </header>
+  <!-- Status luar talian / rekod menunggu dihantar -->
+  <div id="lt-bar" class="lt-bar" role="status" aria-live="polite" style="display:none;"></div>
 
   <!-- Navigation Menu (Shown only when authenticated) -->
   <nav id="app-nav">
@@ -3121,7 +3123,7 @@
               </div>
             </div>
             <p class="at-note"><i class="fa-solid fa-circle-info"></i> Kiraan hari ialah jumlah hari bagi semua pegawai (seorang pegawai, satu hari = 1); Kebenaran Keluar dikira mengikut kali. Kad Cuti Umum menunjukkan bilangan hari cuti umum. Termasuk rekod automatik "Berada di Pejabat" dan "Cuti Umum".</p>
-            <div id="at-body"><div class="at-empty">Memuatkan…</div></div>
+            <div id="at-body"><div class="muat" role="status"><span class="muat-pusing" aria-hidden="true"></span><span>Memuatkan…</span></div></div>
           </div>
 
         </div>
@@ -3471,7 +3473,7 @@
               <span id="admin-notice-count" style="font-size:0.78rem;font-weight:500;color:var(--text-muted);margin-left:8px;"></span>
             </div>
             <div id="admin-notice-list" style="display:flex;flex-direction:column;gap:0.85rem;">
-              <div style="text-align:center;color:var(--text-muted);padding:2rem;opacity:.5;">Memuatkan...</div>
+              <div class="muat" role="status"><span class="muat-pusing" aria-hidden="true"></span><span>Memuatkan…</span></div>
             </div>
           </div>
         </div>
@@ -3587,7 +3589,7 @@
               <div id="tp-an-bilik" class="tp-an-bilik" role="group" aria-label="Penapis bilik"></div>
               <p id="tp-an-hint-bilik" class="tp-hint" style="display:none;color:#b45309;">Pilih sekurang-kurangnya satu bilik.</p>
             </div>
-            <div id="tp-an-body"><div class="tp-empty">Memuatkan…</div></div>
+            <div id="tp-an-body"><div class="muat" role="status"><span class="muat-pusing" aria-hidden="true"></span><span>Memuatkan…</span></div></div>
           </div>
 
           </div>
@@ -5274,6 +5276,201 @@
     // since server.js now serves this page itself, API calls stay same-origin.
     const API_BASE = '/api';
 
+    // ═══ LUAR TALIAN ═══
+    // Fasa 1: service worker menyimpan salinan data API terakhir; jalur status memaparkan masa salinan.
+    // Fasa 2: borang pergerakan yang diisi tanpa internet disimpan dalam peti keluar (IndexedDB) dan
+    //         dihantar semula secara automatik (Background Sync, acara 'online', atau semasa tinjauan berkala).
+    const LT = { luar: !navigator.onLine, dataPada: null, peti: [], sibuk: false };
+    (() => {
+      const css = document.createElement('style');
+      css.textContent = `
+        .lt-bar { display:flex; align-items:center; justify-content:center; gap:10px; flex-wrap:wrap; padding:8px 16px; font-size:0.82rem; font-weight:600; text-align:center; position:sticky; top:68px; z-index:99; }
+        .lt-bar.luar { background:#fef3c7; color:#92400e; border-bottom:1px solid #fcd34d; }
+        .lt-bar.tunggu { background:#e0f2fe; color:#075985; border-bottom:1px solid #7dd3fc; }
+        .lt-bar button { border:1px solid currentColor; background:#fff; color:inherit; border-radius:999px; padding:3px 12px; font-size:0.78rem; font-weight:700; cursor:pointer; }
+        .lt-tanda { display:inline-flex; flex-direction:column; align-items:center; gap:2px; font-size:0.6rem; line-height:1.1; font-weight:700; color:#075985; background:#e0f2fe; border:1px solid #7dd3fc; border-radius:6px; padding:4px 5px; white-space:nowrap; }
+        @media (max-width: 768px) { .lt-bar { top:0; position:relative; } }`;
+      document.head.appendChild(css);
+    })();
+
+    // Semua panggilan API melalui pembalut ini: kesan salinan luar talian, dan beri mesej jelas
+    // bila tindakan yang mengubah data gagal kerana tiada internet.
+    const _fetchAsal = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : (input && input.url) || '';
+      const kaedah = String((init && init.method) || (input && input.method) || 'GET').toUpperCase();
+      const api = url.startsWith('/api/') || url.startsWith(location.origin + '/api/');
+      try {
+        const res = await _fetchAsal(input, init);
+        if (api) {
+          const pada = res.headers.get('X-Egerak-Disimpan');
+          if (pada) ltTandaLuar(pada); else ltTandaDalam();
+        }
+        return res;
+      } catch (e) {
+        if (api) {
+          ltTandaLuar(null);
+          if (kaedah !== 'GET') {
+            const err = new TypeError('Tiada sambungan internet. Tindakan ini memerlukan internet.');
+            err.luarTalian = true;
+            throw err;
+          }
+        }
+        throw e;
+      }
+    };
+
+    function ltDb() {
+      return new Promise((ok, no) => {
+        const r = indexedDB.open('egerak-luar', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('peti', { keyPath: 'id' });
+        r.onsuccess = () => ok(r.result);
+        r.onerror = () => no(r.error);
+      });
+    }
+    async function ltOp(mode, fn) {
+      const db = await ltDb();
+      return new Promise((ok, no) => {
+        const tx = db.transaction('peti', mode);
+        const q = fn(tx.objectStore('peti'));
+        tx.oncomplete = () => { db.close(); ok(q && q.result); };
+        tx.onerror = () => { db.close(); no(tx.error); };
+      });
+    }
+    async function ltMuatPeti() {
+      try { LT.peti = (await ltOp('readonly', s => s.getAll())) || []; } catch (e) { LT.peti = []; }
+      ltBar();
+      return LT.peti;
+    }
+    const ltPetiSaya = () => LT.peti.filter(x => currentUserSession && x.email === currentUserSession.email);
+
+    function ltTandaLuar(pada) {
+      const ubah = !LT.luar;
+      LT.luar = true;
+      if (pada && (!LT.dataPada || pada < LT.dataPada)) LT.dataPada = pada;
+      if (ubah || pada) ltBar();
+    }
+    function ltTandaDalam() {
+      if (!LT.luar) return;
+      LT.luar = false;
+      LT.dataPada = null;
+      ltBar();
+      ltHantar();
+    }
+    function ltBar() {
+      const bar = document.getElementById('lt-bar');
+      if (!bar) return;
+      const n = ltPetiSaya().length;
+      if (!LT.luar && !n) { bar.style.display = 'none'; return; }
+      const masa = LT.dataPada ? new Date(LT.dataPada).toLocaleString('ms-MY', { timeZone: 'Asia/Kuching', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+      const tunggu = n ? `${n} rekod menunggu dihantar` : '';
+      bar.className = 'lt-bar ' + (LT.luar ? 'luar' : 'tunggu');
+      bar.innerHTML = LT.luar
+        ? `<span><i class="fa-solid fa-wifi" style="opacity:.55"></i> Luar talian${masa ? ` · data terakhir dikemas kini ${escapeHtml(masa)}` : ''}${tunggu ? ` · ${tunggu}` : ''}</span>`
+        : `<span><i class="fa-solid fa-cloud-arrow-up"></i> ${tunggu}</span><button type="button" onclick="ltHantar()">Hantar sekarang</button>`;
+      bar.style.display = 'flex';
+    }
+
+    // Simpan rekod borang dalam peti keluar (dipanggil bila POST gagal kerana tiada internet)
+    async function ltSimpan(record) {
+      const item = { id: record.id, record, email: record.submittedBy, dibuat: new Date().toISOString(), status: 'menunggu' };
+      await ltOp('readwrite', s => s.put(item));
+      LT.peti = LT.peti.filter(x => x.id !== item.id).concat(item);
+      ltBar();
+      // Background Sync (Chrome/Android): hantar sebaik sahaja internet kembali, walaupun app ditutup
+      if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then(r => r.sync && r.sync.register('egerak-peti')).catch(() => {});
+    }
+    // Rekod dalam peti keluar dipaparkan bersama rekod lain, bertanda "Menunggu"
+    function ltGabung() {
+      for (const x of ltPetiSaya()) {
+        const r = { ...x.record, _menunggu: true };
+        if (!allMovementRecords.some(m => m.id === r.id)) allMovementRecords.push(r);
+        if ((!selectedSector || !r.sektor || r.sektor === selectedSector.code) && !movementRecords.some(m => m.id === r.id)) movementRecords.push(r);
+      }
+    }
+    function ltSegarkanPaparan() {
+      try { updateDashboardStats(); populateTable(); renderCalendar(); } catch (e) {}
+    }
+    // Hantar semua rekod dalam peti keluar. Konflik masa ditanya kepada pengguna (sama seperti borang biasa).
+    async function ltHantar() {
+      if (LT.sibuk || !navigator.onLine) return;
+      await ltMuatPeti();
+      if (!LT.peti.length) return;
+      LT.sibuk = true;
+      let dihantar = 0, diubah = false;
+      const gagal = [];
+      try {
+        for (const item of LT.peti) {
+          if (item.status === 'ralat') {
+            gagal.push(`${fmtDate(item.record.tarikh)}: ${item.ralat}`);
+            await ltOp('readwrite', s => s.delete(item.id)); diubah = true; continue;
+          }
+          const hantar = body => _fetchAsal(`${API_BASE}/movements`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+          let res, d = {};
+          try { res = await hantar(item.record); } catch (e) { break; }
+          try { d = await res.json(); } catch (e) {}
+          if (res.status === 409 && d.conflict) {
+            const ganti = await confirmReplaceToast(item.record.tarikh, d.existing || []);
+            if (ganti) {
+              try { res = await hantar({ ...item.record, replace: true }); } catch (e) { break; }
+              d = {}; try { d = await res.json(); } catch (e) {}
+            } else {
+              await ltOp('readwrite', s => s.delete(item.id)); diubah = true; continue;
+            }
+          }
+          if (res.ok) { await ltOp('readwrite', s => s.delete(item.id)); dihantar++; diubah = true; }
+          else if (res.status >= 500) break;
+          else { gagal.push(`${fmtDate(item.record.tarikh)}: ${d.error || 'Ralat ' + res.status}`); await ltOp('readwrite', s => s.delete(item.id)); diubah = true; }
+        }
+      } finally {
+        LT.sibuk = false;
+        await ltMuatPeti();
+      }
+      if (diubah) {
+        // Buang salinan lama rekod menunggu, kemudian muat semula dari pelayan
+        movementRecords = movementRecords.filter(r => !r._menunggu);
+        allMovementRecords = allMovementRecords.filter(r => !r._menunggu);
+        await loadMovementsFromServer(true);
+        ltSegarkanPaparan();
+      }
+      if (dihantar) showToast(`${dihantar} rekod yang diisi semasa luar talian telah dihantar.`, 'success');
+      if (gagal.length) showToast(`Rekod luar talian tidak dapat dihantar — ${gagal.map(escapeHtml).join('; ')}`, 'error');
+    }
+    // Batalkan rekod yang belum dihantar (dari jadual rekod)
+    async function ltBatal(ids) {
+      if (!confirm('Batalkan rekod ini? Rekod belum dihantar dan akan dipadam daripada peranti ini.')) return;
+      for (const id of ids) await ltOp('readwrite', s => s.delete(id));
+      const buang = new Set(ids);
+      movementRecords = movementRecords.filter(r => !buang.has(r.id));
+      allMovementRecords = allMovementRecords.filter(r => !buang.has(r.id));
+      await ltMuatPeti();
+      ltSegarkanPaparan();
+    }
+    // Log keluar: padam salinan data dan peti keluar daripada peranti (penting bagi peranti dikongsi)
+    function ltKosongkan() {
+      ltOp('readwrite', s => s.clear()).catch(() => {});
+      LT.peti = [];
+      if (window.caches) caches.delete('egerak-data-v1').catch(() => {});
+      ltBar();
+    }
+    window.addEventListener('online', () => { ltHantar(); });
+    window.addEventListener('offline', () => ltTandaLuar(null));
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', async (e) => {
+        if (!e.data || e.data.type !== 'peti-dihantar') return;
+        await ltMuatPeti();
+        if (e.data.n) {
+          movementRecords = movementRecords.filter(r => !r._menunggu);
+          allMovementRecords = allMovementRecords.filter(r => !r._menunggu);
+          await loadMovementsFromServer(true);
+          ltSegarkanPaparan();
+          showToast(`${e.data.n} rekod yang diisi semasa luar talian telah dihantar.`, 'success');
+        }
+        if (LT.peti.some(x => x.status !== 'menunggu')) ltHantar();
+      });
+    }
+    ltMuatPeti();
+
     // Data Stores
     let currentUserSession = null;
     let selectedSector = null;
@@ -5472,13 +5669,19 @@
         if (sectorRes.status === 401) return true; // not logged in yet — silent
         if (!sectorRes.ok) throw new Error(`Server returned ${sectorRes.status}`);
         movementRecords = await sectorRes.json();
-        allMovementRecords = allRes.ok ? await allRes.json() : movementRecords;
+        allMovementRecords = allRes.ok ? await allRes.json() : movementRecords.slice();
+        // Rekod dalam peti keluar (belum dihantar) turut dipaparkan
+        await ltMuatPeti();
+        ltGabung();
         // Cache staff map for sorting in renderMovementTable
         fetchStaffMap().catch(() => {});
         return true;
       } catch (err) {
         console.error('Failed to reach backend:', err);
-        if (!silent) {
+        await ltMuatPeti();
+        ltGabung();
+        // Luar talian tanpa salinan data: jalur status sudah menerangkan keadaan, tiada toast ralat
+        if (!silent && !LT.luar) {
           showToast('Tidak dapat berhubung dengan pelayan pangkalan data. Pastikan "node server/server.js" sedang berjalan.', 'error');
         }
         return false;
@@ -5546,6 +5749,7 @@
 
       // Load the shared record list from the backend (fresh installs start empty)
       await loadMovementsFromServer();
+      ltHantar();
       await loadJawatanOptions('identify-position');
 
       // Default Borang Date
@@ -5567,6 +5771,7 @@
       // accurate even if the tab is left open across a period rollover.
       setInterval(async () => {
         if (!currentUserSession) return;
+        if (LT.peti.length && navigator.onLine) ltHantar();
         const changed = await loadMovementsFromServer(true);
         if (changed) {
           updateDashboardStats();
@@ -5599,7 +5804,7 @@
 
       const submitBtn = event.target.querySelector('button[type="submit"]');
       submitBtn.disabled = true;
-      submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> ' + t('identify.sending');
+      submitBtn.innerHTML = MUAT_IKON('kecil') + ' ' + t('identify.sending');
 
       try {
         const res = await fetch(`${API_BASE}/staff/request-verification`, {
@@ -5660,7 +5865,7 @@
 
       const submitBtn = document.getElementById('activation-submit-btn');
       submitBtn.disabled = true;
-      submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> ' + t('loading');
+      submitBtn.innerHTML = MUAT_IKON('kecil') + ' ' + t('loading');
 
       try {
         const res = await fetch(`${API_BASE}/staff/verify-code`, {
@@ -5698,7 +5903,7 @@
       if (!_pendingRegistration) return;
       const { name, email, position, sektor } = _pendingRegistration;
       const link = event.target;
-      link.textContent = t('otp.sending');
+      link.innerHTML = MUAT_IKON('kecil') + ' ' + escapeHtml(t('otp.sending'));
       try {
         await fetch(`${API_BASE}/staff/request-verification`, {
           method: 'POST',
@@ -5884,6 +6089,9 @@
     }
 
     function handleLogout() {
+      const belum = ltPetiSaya().length;
+      if (belum && !confirm(`Ada ${belum} rekod yang belum dihantar kerana tiada internet. Log keluar akan memadam rekod ini daripada peranti. Teruskan log keluar?`)) return;
+      ltKosongkan();
       localStorage.removeItem('ppd_dalat_session');
       currentUserSession = null;
       selectedSector = null;
@@ -6656,7 +6864,7 @@
       const tahun = sel.value, sektor = document.getElementById('at-sektor').value;
       const body = document.getElementById('at-body');
       const id = ++atState.muat;
-      body.innerHTML = '<div class="at-empty"><i class="fa-solid fa-spinner fa-spin"></i> Memuatkan analisis…</div>';
+      body.innerHTML = MUAT('Memuatkan analisis…');
       try {
         const q = atParamTempoh(atState.tempoh, tahun, document.getElementById('at-bulan').value, document.getElementById('at-minggu').value);
         const res = await fetch(`${API_BASE}/admin/analisis-tahunan?${q}&sektor=${encodeURIComponent(sektor)}`, { headers: { 'X-Admin-Token': adminToken } });
@@ -6967,7 +7175,15 @@
       .lp-eq.putih i { background:#fff; }
       .lp-eq.kecil { height:13px; gap:2px; } .lp-eq.kecil i { width:3px; }
       @keyframes lpEq { 0%, 100% { transform:scaleY(0.25); } 50% { transform:scaleY(1); } }
-      @media (prefers-reduced-motion: reduce) { .lp-eq i { animation-duration:2.4s; } }
+      /* Loading standard untuk memuat data (proses AI guna equalizer .lp-eq) */
+      .muat { display:flex; align-items:center; justify-content:center; gap:10px; padding:2rem 1rem; color:var(--text-muted, #64748b); font-size:0.85rem; text-align:center; }
+      .muat.rapat { padding:8px 0; font-size:0.8rem; }
+      .muat-pusing { display:inline-block; width:18px; height:18px; border:2.5px solid currentColor; border-right-color:transparent; border-radius:50%; animation:muatPusing 0.75s linear infinite; flex:0 0 auto; opacity:0.75; vertical-align:-3px; }
+      .muat-pusing.kecil { width:13px; height:13px; border-width:2px; vertical-align:-2px; }
+      @keyframes muatPusing { to { transform:rotate(360deg); } }
+      .muat-sibuk { position:relative; pointer-events:none; }
+      .muat-tindih { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:0 10px; background:var(--bg-card, #fff); opacity:0.96; border-radius:inherit; }
+      @media (prefers-reduced-motion: reduce) { .lp-eq i { animation-duration:2.4s; } .muat-pusing { animation-duration:1.8s; } }
       .lp-ai-nota { font-size:0.68rem; color:#64748b; margin:4px 0 12px; }
       .lp-apex-w { position:relative; }
       .lp-kembang { position:absolute; top:-30px; right:0; z-index:3; border:1px solid #e2e8f0; background:#fff; color:#475569; border-radius:8px; padding:4px 9px; font-size:0.72rem; font-family:inherit; cursor:pointer; display:inline-flex; gap:5px; align-items:center; }
@@ -7050,6 +7266,20 @@
     // ai: null → tiada; objek skrin (dari lpAiDaftar, ada _skrin) → teks jika sudah dijana, jika tidak butang "Jana";
     // objek biasa { kunci: teks } → teks terus (PDF)
     const LP_EQ = (k = '') => `<span class="lp-eq ${k}" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>`;
+    // Loading standard bagi memuat data: MUAT(teks) untuk kawasan kandungan, MUAT_IKON() untuk butang / teks sebaris
+    const MUAT_IKON = (k = '') => `<span class="muat-pusing ${k}" aria-hidden="true"></span>`;
+    const MUAT = (teks = 'Memuatkan…', k = '') => `<div class="muat ${k}" role="status">${MUAT_IKON()}<span>${teks}</span></div>`;
+    // Tindihan loading pada kad muat turun semasa data dimuatkan; pulangkan fungsi untuk menamatkannya
+    function muatKad(onclickStr, teks) {
+      const kad = document.querySelector(`.download-card[onclick="${onclickStr}"]`);
+      if (!kad) return () => {};
+      const tindih = document.createElement('div');
+      tindih.className = 'muat-tindih';
+      tindih.innerHTML = MUAT(teks, 'rapat');
+      kad.classList.add('muat-sibuk');
+      kad.appendChild(tindih);
+      return () => { kad.classList.remove('muat-sibuk'); tindih.remove(); };
+    }
     const _lpAiTeks = t => `<i class="fa-solid fa-wand-magic-sparkles"></i><div><b class="t">Penerangan AI</b>${escapeHtml(t)}</div>`;
     const _lpAiSedia = (k, tajuk) => `<i class="fa-solid fa-wand-magic-sparkles"></i><div><b class="t">Analisis AI · ${escapeHtml(tajuk || 'bahagian ini')}</b>Belum dijana. Klik untuk mendapatkan penerangan AI bagi bahagian ini.</div>
       <button type="button" class="lp-ai-btn" onclick="lpAiJana(this, '${k}')"><i class="fa-solid fa-wand-magic-sparkles"></i> Jana analisis AI</button>`;
@@ -7262,7 +7492,7 @@
     function lpBukaTetingkap() {
       const w = window.open('', '_blank');
       if (!w) { showToast('Benarkan tetingkap pop-up untuk menjana PDF.', 'error'); return null; }
-      w.document.write('<p style="font-family:Arial;padding:24px;color:#475569;">Menjana laporan…</p>');
+      w.document.write('<style>@keyframes p{to{transform:rotate(360deg)}}</style><div style="font-family:Arial;padding:40px 24px;color:#64748b;display:flex;align-items:center;justify-content:center;gap:10px;font-size:14px;"><span style="display:inline-block;width:18px;height:18px;border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;opacity:.75;animation:p .75s linear infinite;"></span>Menjana laporan…</div>');
       return w;
     }
     function lpTetingkapTunggu(w) {
@@ -7529,7 +7759,7 @@
         // Satu dokumen satu permintaan: had saiz dan masa setiap bacaan kekal kecil
         for (let i = 0; i < files.length; i++) {
           const f = files[i];
-          st.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> AI sedang membaca dokumen ${i + 1}/${files.length}: <strong>${escapeHtml(f.name)}</strong>…`;
+          st.innerHTML = `${LP_EQ('kecil')} AI sedang membaca dokumen ${i + 1}/${files.length}: <strong>${escapeHtml(f.name)}</strong>…`;
           try {
             const r = await cuApi('/admin/cuti-umum/baca', { method: 'POST', body: JSON.stringify({ fail: await cuBacaFail(f), mime: f.type, nama_fail: f.name }) });
             if (r.ok) hasil.push({ nama: f.name, data: r.data }); else gagal.push(`${f.name}: ${r.data.error || 'tidak dapat dibaca'}`);
@@ -7641,7 +7871,7 @@
     async function renderAdminNotices() {
       const list = document.getElementById('admin-notice-list');
       const countEl = document.getElementById('admin-notice-count');
-      list.innerHTML = `<div style="text-align:center;color:var(--text-muted);padding:2rem;opacity:.5;"><i class="fa-solid fa-spinner fa-spin"></i> Memuatkan...</div>`;
+      list.innerHTML = MUAT();
       try {
         const res = await fetch(`${API_BASE}/notices`, { headers: { 'X-Admin-Token': adminToken } });
         const notices = await res.json();
@@ -8632,7 +8862,7 @@
       if (!title || !list) return;
       const parts = dateString.split('-');
       title.textContent = `${t('cal.movDate')} ${parts[2]}/${parts[1]}/${parts[0]}`;
-      list.innerHTML = `<li style="padding:8px 0;text-align:center;color:var(--text-muted);font-size:0.8rem;"><i class="fa-solid fa-spinner fa-spin"></i></li>`;
+      list.innerHTML = `<li>${MUAT(t('loading'), 'rapat')}</li>`;
 
       const matched = adminMovementData.filter(r => r.tarikh === dateString);
       const matchedNames = new Set(matched.map(r => (r.nama||'').toUpperCase().trim()));
@@ -8968,7 +9198,7 @@
 
     function renderStaffList() {
       const body = document.getElementById('stat-detail-body');
-      body.innerHTML = `<div class="detail-empty"><i class="fa-solid fa-spinner fa-spin"></i> ${t('loading')}</div>`;
+      body.innerHTML = MUAT(t('loading'));
       const sektor = selectedSector ? selectedSector.code : '';
       fetch(`/api/staff/list${sektor ? `?sektor=${encodeURIComponent(sektor)}` : ''}`)
         .then(r => r.json())
@@ -9217,6 +9447,7 @@
         });
         const savedDates = [];
         const skippedDates = [];
+        let dalamPeti = 0;
 
         for (const record of records) {
           if (DEMO_MODE) {
@@ -9225,7 +9456,20 @@
             savedDates.push(record.tarikh);
             continue;
           }
-          let res = await postRecord(record);
+          let res;
+          try {
+            res = await postRecord(record);
+          } catch (e) {
+            if (!e.luarTalian && e.name !== 'TypeError') throw e;
+            // Tiada internet: simpan dalam peranti, hantar automatik apabila internet kembali
+            await ltSimpan(record);
+            const r = { ...record, _menunggu: true };
+            movementRecords.push(r);
+            allMovementRecords.push(r);
+            savedDates.push(record.tarikh);
+            dalamPeti++;
+            continue;
+          }
           let data = {};
           try { data = await res.json(); } catch(e) {}
 
@@ -9281,12 +9525,14 @@
         // Show post-submit panel
         const panel = document.getElementById('post-submit-panel');
         const daysLabel = savedDates.length > 1 ? `${savedDates.length} hari` : '1 hari';
-        document.getElementById('post-submit-msg').textContent =
-          `"${destinasi}" (${tujuan}) — ${daysLabel} berjaya disimpan. Tambah lagi atau selesai?`;
+        document.getElementById('post-submit-msg').textContent = dalamPeti
+          ? `"${destinasi}" (${tujuan}) — ${daysLabel} disimpan dalam peranti kerana tiada internet, dan akan dihantar secara automatik apabila internet kembali. Tambah lagi atau selesai?`
+          : `"${destinasi}" (${tujuan}) — ${daysLabel} berjaya disimpan. Tambah lagi atau selesai?`;
         panel.style.display = 'block';
         panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
-        showToast(savedDates.length > 1 ? t('toast.recordSentMulti').replace('{n}', savedDates.length) : t('toast.recordSent'), 'success');
+        if (dalamPeti) showToast('Tiada internet. Rekod disimpan dalam peranti dan akan dihantar secara automatik apabila internet kembali.', 'success');
+        else showToast(savedDates.length > 1 ? t('toast.recordSentMulti').replace('{n}', savedDates.length) : t('toast.recordSent'), 'success');
         if (tugasanPerluGanti.length && typeof tpBukaGanti === 'function') setTimeout(() => tpBukaGanti(tugasanPerluGanti[0]), 600);
       } catch (err) {
         console.error(err);
@@ -9560,7 +9806,7 @@
       // 1. Bucket by identity
       const buckets = {};
       for (const rec of records) {
-        const key = [rec.nama, rec.destinasi, rec.tujuan, rec.nota, rec.masa || '', rec.submittedBy, rec.tempahanId || ''].join('\x00');
+        const key = [rec.nama, rec.destinasi, rec.tujuan, rec.nota, rec.masa || '', rec.submittedBy, rec.tempahanId || '', rec._menunggu ? 'peti' : ''].join('\x00');
         if (!buckets[key]) buckets[key] = [];
         buckets[key].push(rec);
       }
@@ -9648,7 +9894,11 @@
 
         const isOwnRecord = record.submittedBy && currentUserSession && record.submittedBy === currentUserSession.email;
         const ids = JSON.stringify(group.map(r => r.id));
-        const deleteCell = record.tempahanId ? `<span title="Dijana oleh e-Tempahan. Ubah melalui e-Tempahan." style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;font-size:0.6rem;line-height:1.1;white-space:nowrap;letter-spacing:-0.01em;font-weight:700;color:#0e7490;background:rgba(14,116,144,0.12);border:1px solid rgba(14,116,144,0.35);border-radius:6px;padding:4px 4px;"><i class="fa-solid fa-calendar-check" style="font-size:0.8rem;"></i>e-Tempahan</span>`
+        const deleteCell = record._menunggu ? `<div style="display:flex;gap:4px;justify-content:center;align-items:center;">
+              <span class="lt-tanda" title="Disimpan dalam peranti. Akan dihantar secara automatik apabila ada internet."><i class="fa-solid fa-cloud-arrow-up" style="font-size:0.8rem;"></i>Menunggu</span>
+              <button class="action-btn" onclick="ltBatal(${ids.replace(/"/g, "'")})" title="Batalkan rekod belum dihantar"><i class="fa-solid fa-xmark"></i></button>
+            </div>`
+          : record.tempahanId ? `<span title="Dijana oleh e-Tempahan. Ubah melalui e-Tempahan." style="display:inline-flex;flex-direction:column;align-items:center;gap:2px;font-size:0.6rem;line-height:1.1;white-space:nowrap;letter-spacing:-0.01em;font-weight:700;color:#0e7490;background:rgba(14,116,144,0.12);border:1px solid rgba(14,116,144,0.35);border-radius:6px;padding:4px 4px;"><i class="fa-solid fa-calendar-check" style="font-size:0.8rem;"></i>e-Tempahan</span>`
           : isOwnRecord
           ? `<div style="display:flex;gap:4px;justify-content:center;">
               <button class="action-btn" onclick="openEditModal(${ids.replace(/"/g, "'")})" title="Edit Rekod" style="background:rgba(14,116,144,0.25);border-color:rgba(14,116,144,0.4);">
@@ -10026,7 +10276,7 @@
       } catch(e) {}
 
       title.textContent = `${t('cal.movDate')} ${displayDate}`;
-      list.innerHTML = `<li style="padding:8px 0;text-align:center;color:var(--text-muted);font-size:0.8rem;"><i class="fa-solid fa-spinner fa-spin"></i></li>`;
+      list.innerHTML = `<li>${MUAT(t('loading'), 'rapat')}</li>`;
 
       const matched = allMovementRecords.filter(r => r.tarikh === dateString);
       const matchedNames = new Set(matched.map(r => (r.nama||'').toUpperCase().trim()));
@@ -10122,7 +10372,7 @@
 
       if (scope === 'all') {
         try {
-          showToast('Memuatkan rekod keseluruhan PPD...', 'info');
+          var tamatMuat = muatKad("generatePDF('all')", 'Memuatkan rekod keseluruhan PPD…');
           const emailQ2 = currentUserSession ? `email=${encodeURIComponent(currentUserSession.email)}` : '';
           const res = await fetch(`${API_BASE}/movements?${emailQ2}`);
           if (!res.ok) throw new Error();
@@ -10132,7 +10382,7 @@
         } catch(e) {
           showToast('Gagal memuatkan rekod PPD.', 'error');
           return;
-        }
+        } finally { if (tamatMuat) tamatMuat(); }
       }
 
       const periodRecords = records.filter(r => isRecordInPeriod(r, currentExportPeriod));
@@ -10242,7 +10492,7 @@
 
       if (scope === 'all') {
         try {
-          showToast('Memuatkan rekod keseluruhan PPD...', 'info');
+          var tamatMuat = muatKad("exportToExcel('all')", 'Memuatkan rekod keseluruhan PPD…');
           const emailQ = currentUserSession ? `email=${encodeURIComponent(currentUserSession.email)}` : '';
           const res = await fetch(`${API_BASE}/movements?${emailQ}`);
           if (!res.ok) throw new Error(`${res.status}`);
@@ -10253,7 +10503,7 @@
         } catch(e) {
           showToast('Gagal memuatkan rekod PPD.', 'error');
           return;
-        }
+        } finally { if (tamatMuat) tamatMuat(); }
       }
 
       const exportRecords = records.filter(r => isRecordInPeriod(r, currentExportPeriod));
@@ -10531,14 +10781,8 @@
       display: flex; align-items: center; justify-content: center;
       font-size: 0.85rem; border: 1.5px solid rgba(255,255,255,0.15);
     }
-    .ejen-typing { display: flex; gap: 4px; align-items: center; padding: 4px 0; }
-    .ejen-typing span {
-      width: 6px; height: 6px; border-radius: 50%;
-      background: rgba(255,255,255,0.4); animation: ejen-dot 1.2s infinite;
-    }
-    .ejen-typing span:nth-child(2) { animation-delay: 0.2s; }
-    .ejen-typing span:nth-child(3) { animation-delay: 0.4s; }
-    @keyframes ejen-dot { 0%,80%,100%{transform:scale(0.6);opacity:0.4} 40%{transform:scale(1);opacity:1} }
+    /* Ejen sedang berfikir: equalizer yang sama seperti proses AI lain */
+    .ejen-typing { display: flex; align-items: center; padding: 4px 0; }
 
     #ejen-suggestions { padding: 0 12px 8px; display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
     .ejen-chip {
@@ -10865,7 +11109,7 @@
       const wrap = document.createElement('div');
       wrap.className = 'ejen-msg agent';
       wrap.id = 'ejen-typing-indicator';
-      wrap.innerHTML = `<div class="ejen-avatar-mini">🤖</div><div class="ejen-bubble"><div class="ejen-typing"><span></span><span></span><span></span></div></div>`;
+      wrap.innerHTML = `<div class="ejen-avatar-mini">🤖</div><div class="ejen-bubble" role="status" aria-label="Ejen sedang berfikir"><div class="ejen-typing">${LP_EQ()}</div></div>`;
       box.appendChild(wrap);
       box.scrollTop = box.scrollHeight;
     }

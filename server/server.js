@@ -2646,6 +2646,11 @@ const server = http.createServer(async (req, res) => {
         sendJSON(res, 403, { error: 'This e-mail is not on the staff roster' });
         return;
       }
+      // Rekod luar talian boleh dihantar lebih sekali (cuba semula / Background Sync): ID yang sama = sudah disimpan
+      {
+        const { rows: ada } = await pool.query('SELECT 1 FROM movements WHERE id = $1', [id]);
+        if (ada.length) { sendJSON(res, 200, { ok: true, duplicate: true, replaced: [] }); return; }
+      }
       // Nama rekod ikut nama rasmi dalam jadual staf (bukan apa yang ditaip / disimpan dalam pelayar)
       {
         const { rows: who } = await pool.query('SELECT nama FROM staff WHERE LOWER(email) = LOWER($1)', [submittedBy]);
