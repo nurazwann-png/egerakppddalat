@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { jana: aiJana } = require('./ai');
+const eminit = require('./eminit');
 const { Pool } = require('pg');
 const nodemailer = require('nodemailer');
 const { buildMemo } = require('./memo');
@@ -210,7 +211,7 @@ const SECURITY_HEADERS = {
 
 // Hanya fail aplikasi ini yang boleh dimuat turun. Kod pelayan, .env, skrip seed dan dokumen
 // dalam folder projek tidak boleh dicapai dari web.
-const STATIC_FILES = new Set(['/index.html', '/manifest.json', '/sw.js', '/tempahan.js']);
+const STATIC_FILES = new Set(['/index.html', '/eminit.html', '/manifest.json', '/sw.js', '/tempahan.js']);
 const STATIC_DIRS = ['/icons/', '/images/', '/fa/', '/xlsx/', '/apexcharts/'];
 function isPublicStaticPath(p) {
   if (STATIC_FILES.has(p)) return true;
@@ -738,7 +739,7 @@ async function ingatkanCariPengganti(email, tarikh, masa, tujuan) {
     for (const b of list) {
       sendPushToEmail(email, {
         title: 'Sila cari pengganti Pasukan Teknikal',
-        body: `Pergerakan anda bertindih dengan tugasan: ${b.tujuan} (${b.aset_nama}, ${b.mula.slice(0, 10)} ${b.mula.slice(11)}). Buka e-Gerak > Utama > Cari pengganti.`,
+        body: `Pergerakan anda bertindih dengan tugasan: ${b.tujuan} (${b.aset_nama}, ${b.mula.slice(0, 10)} ${b.mula.slice(11)}). Buka e-Tempahan > kad tugasan > Cari pengganti.`,
         tag: `ganti-${b.id}`,
       }).catch(() => {});
     }
@@ -1322,7 +1323,7 @@ async function peringatanSahkanTugasan() {
     for (const t of rows) {
       await sendPushToEmail(t.pegawai_teknikal, {
         title: 'Sila sahkan tugasan Pasukan Teknikal',
-        body: `${t.tujuan} · ${t.aset_nama}, ${t.mula.slice(0, 10)} ${t.mula.slice(11)}–${t.tamat.slice(11)}. Tekan "Terima tugasan" di tab Utama.`,
+        body: `${t.tujuan} · ${t.aset_nama}, ${t.mula.slice(0, 10)} ${t.mula.slice(11)}–${t.tamat.slice(11)}. Tekan "Terima tugasan" dalam e-Tempahan.`,
         tag: `sahkan-${t.id}`,
       });
       await sendPushToEmail(t.email, {
@@ -1341,7 +1342,7 @@ async function peringatanSahkanTugasan() {
          AND COALESCE(ah.dilantik_at, t.created_at) < $2`, [now, had]);
     for (const m of ahli) {
       await sendPushToEmail(m.email, { title: 'Sila sahkan tugasan Pasukan Teknikal',
-        body: `${m.tujuan} · ${m.aset_nama}, ${m.mula.slice(0, 10)} ${m.mula.slice(11)}–${m.tamat.slice(11)}. Tekan "Terima tugasan" di tab Utama.`, tag: `sahkan-${m.id}` });
+        body: `${m.tujuan} · ${m.aset_nama}, ${m.mula.slice(0, 10)} ${m.mula.slice(11)}–${m.tamat.slice(11)}. Tekan "Terima tugasan" dalam e-Tempahan.`, tag: `sahkan-${m.id}` });
       await sendPushToEmail(m.pemohon, { title: 'Ahli pasukan teknikal belum mengesahkan tugasan',
         body: `${m.nama || m.email} belum mengesahkan tugasan bagi ${m.tujuan}.`, tag: `sahkan-pemohon-${m.id}-${m.email}` });
       await pool.query('UPDATE tempahan_ahli SET peringatan_sahkan_at = $1 WHERE tempahan_id = $2 AND email = $3', [new Date().toISOString(), m.id, m.email]);
@@ -2915,6 +2916,12 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ── e-Tempahan (staf) ───────────────────────────────────────────────────
+    // e-Minit PPD (surat rasmi): kawalan akses dan peranan dalam server/eminit.js
+    if (url.pathname.startsWith('/api/eminit/')) {
+      await eminit.handleEminit(pool, req, res, url, { sendJSON, readJsonBody, isValidAdminSession });
+      return;
+    }
+
     if (url.pathname === '/api/aset' || url.pathname.startsWith('/api/tempahan')) {
       const isAdminReq = await isValidAdminSession(req.headers['x-admin-token']);
       const body = (req.method === 'POST' || req.method === 'PATCH') ? await readJsonBody(req) : {};
@@ -5061,6 +5068,7 @@ async function fixDuplicateStaffNames() {
 
 // Initialize DB schema then start listening
 initDb()
+  .then(() => eminit.initEminit(pool))
   .then(() => initVapid())
   .then(() => {
     purgeOldAuditLog();

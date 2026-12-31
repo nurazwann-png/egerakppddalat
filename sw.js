@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ppd-dalat-v40';
+const CACHE_NAME = 'ppd-dalat-v41';
 // Salinan data API terakhir untuk kegunaan luar talian (kekal merentas versi; dipadam semasa log keluar)
 const DATA_CACHE = 'egerak-data-v1';
 
@@ -163,15 +163,19 @@ self.addEventListener('fetch', (event) => {
 
   // App page itself: try the network first so staff always get the latest
   // version when online, but fall back to the cached copy when offline.
+  // Halaman lain (contoh: /eminit.html) disimpan di bawah namanya sendiri, bukan sebagai index.html.
   if (request.mode === 'navigate') {
+    const halamanUtama = requestUrl.pathname === '/' || requestUrl.pathname === '/index.html';
     event.respondWith(
       fetch(request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(halamanUtama ? './index.html' : requestUrl.pathname, copy));
+          }
           return response;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.match(halamanUtama ? './index.html' : requestUrl.pathname).then((r) => r || caches.match('./index.html')))
     );
     return;
   }

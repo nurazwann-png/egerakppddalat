@@ -2695,13 +2695,13 @@ async function bukaDariNotifikasi(search) {
       sorot(document.getElementById('selected-day-list') && document.getElementById('selected-day-list').closest('div'));
     }
   } else if (buka === 'pemakluman') {
-    switchTab('utama');
+    switchTab('portal'); // papan Pemakluman kini di Portal
     await loadNotices();
     let el = document.querySelector(`[data-notis-id="${CSS.escape(id)}"]`);
     if (!el && typeof renderNotices === 'function') { renderNotices(true); el = document.querySelector(`[data-notis-id="${CSS.escape(id)}"]`); }
     sorot(el);
   } else if (buka === 'tugasan') {
-    switchTab('utama');
+    switchTab('tempahan'); // kad tugasan Pasukan Teknikal kini dalam e-Tempahan
     await tpLoadTugasanSaya();
     const el = await tungguElemen(() => document.querySelector(`[data-tugasan-id="${CSS.escape(id)}"]`), 3000);
     if (el) sorot(el);

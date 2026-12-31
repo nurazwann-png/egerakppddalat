@@ -83,3 +83,16 @@ test('mesej ralat tempahan utama selari dengan panduan', () => {
   assert.ok(/Bersemuka atau Hybrid/.test(server) && ada('Hybrid'));
   assert.ok(tempahanJs.length > 0);
 });
+
+test('tab dan tindakan pantas e-Minit diterangkan', (t) => {
+  const fail = path.join(ROOT, 'eminit.html');
+  if (!fs.existsSync(fail)) return t.skip('tiada eminit.html');
+  const eminit = fs.readFileSync(fail, 'utf8');
+  const tab = [...eminit.matchAll(/<button data-v="\w+"[^>]*><i[^>]*><\/i>\s*([^<]+)<\/button>/g)].map(m => m[1].trim());
+  assert.ok(tab.length >= 4, 'tab e-Minit tidak dijumpai dalam eminit.html');
+  assert.deepEqual(tiadaDalamPanduan(tab), []);
+  const modul = fs.readFileSync(path.join(ROOT, 'server', 'eminit.js'), 'utf8');
+  const tag = [...modul.match(/const TAG = \{([\s\S]*?)\};/)[1].matchAll(/:\s*'([^']+)'/g)].map(m => m[1].split(' – ')[0]);
+  assert.ok(tag.length >= 6, 'tindakan pantas tidak dijumpai dalam server/eminit.js');
+  assert.deepEqual(tiadaDalamPanduan(tag), []);
+});

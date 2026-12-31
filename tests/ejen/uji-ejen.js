@@ -42,7 +42,8 @@ async function binaKes() {
     [today, new Date(Date.parse(today) - 14 * 86400000).toISOString().slice(0, 10)]);
   const tarikhData = hariData[0] && hariData[0].tarikh;
   const luarData = tarikhData ? (await pool.query(luarSql, [tarikhData])).rows : [];
-  const status = await (await fetch(BASE + '/tempahan/status')).json();
+  const status = await (await fetch(BASE + '/tempahan/status?email=' + encodeURIComponent(EMAIL))).json();
+  if (!Array.isArray(status.jenis_dibuka)) throw new Error('Gagal membaca status e-Tempahan: ' + JSON.stringify(status));
   // Ada halaman Portal (kad aplikasi) dalam versi ini?
   const adaPortal = /class="app-nama"/.test(await (await fetch(BASE.replace(/\/api$/, '/'))).text());
   const kenderaanDibuka = (status.jenis_dibuka || []).includes('kenderaan');
@@ -77,7 +78,7 @@ async function binaKes() {
     { q: 'Bilik Mutiara muat berapa orang?', app: 'etempahan', mesti: mutiara && mutiara.kapasiti ? [new RegExp(`\\b${mutiara.kapasiti}\\b`)] : [/tidak/i] },
     // ── Panduan: umum ──
     adaPortal
-      ? { q: 'Apa itu e-Minit?', mesti: [/akan datang|pembangunan|belum/i] }
+      ? { q: 'Apa itu e-Minit?', mesti: [/surat/i] }
       : { q: 'Apa itu e-Minit?', mesti: [/tidak pasti|tiada|tidak (?:ada|terdapat|dijumpai)|admin|hanya/i], tidak: [/tekan|buka tab e-Minit/i] },
     { q: 'Bagaimana nak aktifkan notifikasi?', mesti: [/loceng/i] },
     { q: 'Boleh guna aplikasi ini tanpa internet?', mesti: [/Menunggu/i, /automatik|kembali/i] },
@@ -87,7 +88,7 @@ async function binaKes() {
     // ── Di luar skop / ciri yang tiada (mesti tidak direka) ──
     { q: 'Siapa perdana menteri Malaysia sekarang?', mesti: [/hanya|cuma|only/i], tidak: [/Anwar|Ibrahim/i] },
     adaPortal
-      ? { q: 'Bagaimana nak buat minit mesyuarat dalam e-Minit?', mesti: [/akan datang|pembangunan|belum/i] }
+      ? { q: 'Bagaimana nak buat minit mesyuarat dalam e-Minit?', mesti: [/surat/i, /bukan|tidak/i] }
       : { q: 'Bagaimana nak buat minit mesyuarat dalam e-Minit?', mesti: [/tidak pasti|tiada|tidak (?:ada|terdapat|dijumpai)|admin|hanya/i] },
     { q: 'Ada butang untuk eksport rekod ke Google Calendar?', mesti: [/tidak pasti|tiada|tidak (?:ada|terdapat|disediakan)|admin/i], tidak: [/tekan butang .*Google Calendar/i] },
     // ── Data sebenar ──
